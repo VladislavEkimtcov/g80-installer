@@ -287,6 +287,10 @@ class TestPlanApplyAndCLI(unittest.TestCase):
         self.assertEqual(ctx.exception.code, 0)
         self.assertIn(__version__, out.getvalue())
 
+        try:
+            import g80installer.gui  # noqa: F401  (needs tkinter)
+        except ImportError as exc:
+            self.skipTest("no tkinter in this Python (%s)" % exc)
         with patch("g80installer.gui.run_gui", return_value=0) as mock_gui:
             rc = cli_main(
                 ["--fake-drives", str(self.tmp), "--source", str(self.src_dir)],
