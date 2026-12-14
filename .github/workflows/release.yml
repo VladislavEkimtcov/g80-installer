@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout g80-installer
+        uses: actions/checkout@v4
+
+      - name: Read PLATFORM_REF
+        id: plat
+        shell: bash
+        run: echo "ref=$(tr -d '[:space:]' < PLATFORM_REF)" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout g80-platform
+        uses: actions/checkout@v4
+        with:
+          repository: VladislavEkimtcov/g80-platform
+          ref: ${{ steps.plat.outputs.ref }}
+          path: g80-platform
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run g80-installer tests
+        shell: bash
+        env:
+          G80_PLATFORM: ${{ github.workspace }}/g80-platform
+        run: python -m unittest discover -s tests -v
+
+      - name: Run g80card C4 and C2 vector tests
+        shell: bash
+        run: |
+          python g80-platform/g80card/tests/test_g80card.py
+          python g80-platform/g80card/tests/test_index.py
+
+      - name: Build macOS .app and .dmg
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          G80_PLATFORM: ${{ github.workspace }}/g80-platform
+          G80_VENV_DIR: ${{ runner.temp }}/g80venv
+        run: |
+          uname -m
+          ./packaging/build_mac.sh
+
+      - name: Build Windows onedir .exe and .zip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          G80_PLATFORM: ${{ github.workspace }}\g80-platform
+          G80_VENV_DIR: ${{ runner.temp }}\g80venv
+        run: .\packaging\build_windows.ps1
+
+      - name: Upload release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ runner.os == 'macOS' && 'dist/*.dmg' || 'dist/*.zip' }}

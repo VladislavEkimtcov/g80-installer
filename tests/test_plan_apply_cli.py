@@ -277,6 +277,28 @@ class TestPlanApplyAndCLI(unittest.TestCase):
             self.assertIn("installer_log/installer.log", names)
             self.assertIn("g80probe/check_20261214_090000_7/REPORT.txt", names)
 
+    def test_cli_version_and_gui_flag_shortcut(self):
+        from g80installer import __version__
+
+        out = io.StringIO()
+        with patch("sys.stdout", out):
+            with self.assertRaises(SystemExit) as ctx:
+                cli_main(["--version"], config_dir=self.cfg)
+        self.assertEqual(ctx.exception.code, 0)
+        self.assertIn(__version__, out.getvalue())
+
+        with patch("g80installer.gui.run_gui", return_value=0) as mock_gui:
+            rc = cli_main(
+                ["--fake-drives", str(self.tmp), "--source", str(self.src_dir)],
+                config_dir=self.cfg,
+            )
+        self.assertEqual(rc, 0)
+        mock_gui.assert_called_once_with(
+            fake_drives_dir=str(self.tmp),
+            source=str(self.src_dir),
+            config_dir=self.cfg,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

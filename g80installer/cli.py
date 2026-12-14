@@ -7,6 +7,7 @@ import sys
 from typing import Any, Dict, List, Optional, Sequence
 import zipfile
 
+from . import __version__
 from ._platform import g80card, get_config_dir
 from .apply import ApplyError, apply, get_log_path
 from .download import DownloadError, get as download_get
@@ -39,6 +40,12 @@ def _build_parsers():
     top = argparse.ArgumentParser(
         prog="g80installer",
         description="G80 Apps Installer CLI for Genesis G80 map SD cards and USB sticks",
+    )
+    top.add_argument(
+        "-V",
+        "--version",
+        action="version",
+        version=f"G80 Apps Installer {__version__}",
     )
     sub = top.add_subparsers(dest="cmd", required=True)
     subs: Dict[str, argparse.ArgumentParser] = {}
@@ -409,12 +416,20 @@ def main(
     config_dir: Optional[Path] = None,
 ) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
+    if getattr(sys, "frozen", False):
+        raw_argv = [a for a in raw_argv if not a.startswith("-psn_")]
+
     top, subs = _build_parsers()
 
     if not raw_argv and getattr(sys, "frozen", False):
         raw_argv = ["gui"]
+    elif raw_argv and (
+        raw_argv[0] in ("--fake-drives", "--source")
+        or raw_argv[0].startswith(("--fake-drives=", "--source="))
+    ):
+        raw_argv = ["gui", *raw_argv]
 
-    if not raw_argv or raw_argv[0] in ("-h", "--help"):
+    if not raw_argv or raw_argv[0] in ("-h", "--help", "-V", "--version"):
         top.parse_args(raw_argv if raw_argv else ["-h"])
         return 0
 
