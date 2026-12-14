@@ -1,3 +1,3 @@
-"""G80 Apps Installer core package (T3.1)."""
+"""G80 Apps Installer package."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

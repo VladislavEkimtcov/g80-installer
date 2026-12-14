@@ -98,6 +98,21 @@ def _build_parsers():
     rep.add_argument("out_zip", help="Output .zip file path")
     subs["report"] = rep
 
+    gui_p = sub.add_parser("gui", help="Start the G80 Apps desktop window")
+    gui_p.add_argument(
+        "--fake-drives",
+        default=None,
+        metavar="FOLDER",
+        help="Treat every subfolder of FOLDER as a removable drive (no real eject)",
+    )
+    gui_p.add_argument(
+        "--source",
+        default=None,
+        metavar="URL_OR_DIR",
+        help="Use a custom source URL or local signed source folder",
+    )
+    subs["gui"] = gui_p
+
     return top, subs
 
 
@@ -375,6 +390,19 @@ def _cmd_report(args: argparse.Namespace, config_dir: Path) -> int:
     return 0
 
 
+def _cmd_gui(args: argparse.Namespace, config_dir: Path) -> int:
+    try:
+        from .gui import run_gui
+    except ModuleNotFoundError as exc:
+        sys.stderr.write(f"g80installer: Tkinter GUI is unavailable ({exc})\n")
+        return 1
+    return run_gui(
+        fake_drives_dir=args.fake_drives,
+        source=args.source,
+        config_dir=config_dir,
+    )
+
+
 def main(
     argv: Optional[Sequence[str]] = None,
     *,
@@ -382,6 +410,9 @@ def main(
 ) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     top, subs = _build_parsers()
+
+    if not raw_argv and getattr(sys, "frozen", False):
+        raw_argv = ["gui"]
 
     if not raw_argv or raw_argv[0] in ("-h", "--help"):
         top.parse_args(raw_argv if raw_argv else ["-h"])
@@ -415,6 +446,8 @@ def main(
             return _cmd_remove(args, cfg)
         if cmd == "report":
             return _cmd_report(args, cfg)
+        if cmd == "gui":
+            return _cmd_gui(args, cfg)
     except (
         DriveError,
         RecognizeError,
