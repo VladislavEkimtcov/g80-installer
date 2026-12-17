@@ -4,6 +4,11 @@ Desktop installer for macOS and Windows that prepares a Genesis G80 (2017–2020
 
 **Status:** Core library and CLI (T3.1), Tk desktop GUI (T3.2), and unsigned release builds (T3.3: macOS `.app`/`.dmg` and Windows `.exe` via CI).
 
+The shipped installer is being rewritten to rely on native OS capability — a single self-contained Windows
+`.exe` (C# / WPF, no Python runtime) and a native macOS app — so a non-technical owner can download and run it
+with nothing else installed. The remaining work and the rules are in **[docs/native-ports.md](docs/native-ports.md)**;
+the current Python app stays the reference and test oracle.
+
 ## Download and open
 
 1. Download the latest release from GitHub Releases:
