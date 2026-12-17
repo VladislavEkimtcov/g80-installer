@@ -92,7 +92,7 @@ reference and Mac: 0.4.0 (2026-12-17). Windows: crypto only so far (`windows/REA
 | ID | Feature | Reference | Mac | Windows | Notes |
 |---|---|---|---|---|---|
 | `crypto.minisign` | minisign signatures (`ED` BLAKE2b-512 prehash and `Ed`), Ed25519, key id | ✅ | ✅ | ✅ | Vectors: `g80-platform/tests/vectors/index`. Mac: CryptoKit Ed25519/SHA-2, BLAKE2b in Swift |
-| `sources.default` | The owner's source built in, with its key (`4CA5B5A71BCCD352`) | ✅ | ✅ | ⏳ | Mac bundles `g80installer/keys/default.pub` |
+| `sources.default` | The owner's source built in, with its key (`4CA5B5A71BCCD352`) | ✅ | ✅ | ⏳ | Mac bundles `g80installer/keys/default.pub`. The address is `https://VladislavEkimtcov.github.io/g80-source/`, spelled exactly so (the owner's name). Addresses are compared with the host in any case (host names ignore case, paths do not): `spec/cases/source_key.json` |
 | `sources.tofu` | Adding a source: its name and key id shown, "I trust this source" tick, key pinned; a pinned source signed by another key is refused | ✅ | ✅ | ⏳ | `sources.json` is the same file in the same folder (`~/Library/Application Support/G80 Apps`) |
 | `download.verify` | Packages fetched over HTTPS (or from a local source), size-capped, checked against the signed index's SHA-256, kept in a cache by hash, re-checked before use | ✅ | ✅ | ⏳ |  |
 

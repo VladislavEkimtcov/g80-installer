@@ -873,7 +873,7 @@ final class Flow {
     private func runPreviewSource(_ raw: String, _ pubkey: String?) {
         do {
             let norm = Sources.normalize(raw)
-            if norm == Sources.normalize(Sources.defaultURL) {
+            if Sources.isDefault(norm) {
                 throw SourceError("already default source")
             }
             let pub = try pubkey ?? Sources.discoverPubkey(norm)

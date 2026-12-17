@@ -25,7 +25,7 @@ enum Config {
 
 // feature: sources.default, sources.tofu
 enum Sources {
-    static let defaultURL = "https://vladislavekimtcov.github.io/g80-source/"
+    static let defaultURL = "https://VladislavEkimtcov.github.io/g80-source/"
     static let defaultName = "G80 Apps"
     static let maxIndexBytes = 1024 * 1024
     static let timeout: TimeInterval = 15
@@ -74,6 +74,20 @@ enum Sources {
             return raw
         }
         return FS.resolve(raw)
+    }
+
+    /// What two source addresses are compared by: normalized, scheme and host in lower case (host names
+    /// ignore case), so a lower-case spelling of the default source is the default source (source_key).
+    static func key(_ raw: String) -> String {
+        let norm = normalize(raw)
+        guard !norm.hasPrefix("file://"), let sep = norm.range(of: "://") else { return norm }
+        let rest = norm[sep.upperBound...]
+        let hostEnd = rest.firstIndex(of: "/") ?? rest.endIndex
+        return norm[..<sep.upperBound].lowercased() + rest[..<hostEnd].lowercased() + rest[hostEnd...]
+    }
+
+    static func isDefault(_ raw: String) -> Bool {
+        return key(raw) == key(defaultURL)
     }
 
     static func localDir(_ source: String) -> String? {
@@ -179,7 +193,8 @@ enum Sources {
     }
 
     static func findPinned(_ url: String, _ records: [[String: Any]]) -> [String: Any]? {
-        return records.first { ($0["url"] as? String) == url }
+        let k = key(url)
+        return records.first { ($0["url"] as? String).map { key($0) == k } ?? false }
     }
 
     static func pin(_ url: String, name: String, pubkey: String, configDir: String) throws -> Source {
@@ -212,7 +227,7 @@ enum Sources {
     /// add_source: TOFU, the index verified before the key is pinned.
     static func add(_ url0: String, pubkey: String?, name: String?, configDir: String) throws -> Source {
         let url = normalize(url0)
-        if url == normalize(defaultURL) {
+        if isDefault(url) {
             throw SourceError("cannot override the built-in default source")
         }
         let records = try loadPinned(configDir)
@@ -240,11 +255,11 @@ enum Sources {
 
     static func remove(_ url0: String, configDir: String) throws -> Bool {
         let url = normalize(url0)
-        if url == normalize(defaultURL) {
+        if isDefault(url) {
             throw SourceError("cannot remove the default source")
         }
         let records = try loadPinned(configDir)
-        let kept = records.filter { ($0["url"] as? String) != url }
+        let kept = records.filter { !(($0["url"] as? String).map { key($0) == key(url) } ?? false) }
         if kept.count == records.count {
             return false
         }
@@ -260,11 +275,11 @@ enum Sources {
         var pinnedPub: String?
         if let s = source {
             url = normalize(s.url)
-            isDefault = s.isDefault || url == normalize(defaultURL)
+            isDefault = s.isDefault || Sources.isDefault(url)
             pinnedPub = s.pinned ? s.pubkeyText : nil
         } else {
             url = normalize(urlIn ?? "")
-            isDefault = url == normalize(defaultURL)
+            isDefault = Sources.isDefault(url)
         }
         let verifyPub: String
         var alreadyPinned = true

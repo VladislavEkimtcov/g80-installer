@@ -259,6 +259,21 @@ def export(out, reuse_source=None):
                       "rule": "after a run: the card's STATE says armed -> done_update_needed, else done_no_update"},
         "cases": out_cases}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
+    # source addresses: what counts as the same source (sources.default, sources.tofu)
+    from g80installer.sources import DEFAULT_SOURCE_URL, is_default_source, source_key
+    # the owner's name is spelled one way only (VladislavEkimtcov): case-insensitivity is shown on example hosts
+    addrs = [DEFAULT_SOURCE_URL, "https://VladislavEkimtcov.github.io/g80-source",
+             "https://VladislavEkimtcov.github.io/g80-source/index.json", "https://VladislavEkimtcov.github.io/G80-Source/",
+             "https://example.github.io/my-source", "https://Example.GitHub.io/my-source/",
+             "https://EXAMPLE.GITHUB.IO/my-source/index.json", "https://example.github.io/My-Source/"]
+    keys = [source_key(a) for a in addrs]
+    (out / "cases" / "source_key.json").write_text(json.dumps({
+        "generated": "tools/parity.py --export from g80installer.sources.source_key / is_default_source",
+        "about": "same_as: the first case that is the same source (host names ignore case, paths do not)",
+        "default": DEFAULT_SOURCE_URL,
+        "cases": [{"in": a, "same_as": keys.index(k), "is_default": is_default_source(a)} for a, k in zip(addrs, keys)]},
+        indent=2) + "\n", encoding="utf-8")
+
     # a signed TEST source (core 1.5.0, carplay sd-only, q20 sd+usb) and its packages
     # Reused when present: the .g80pkg zips' bytes depend on the zlib a Python was built with, and the card
     # vectors depend only on what is inside them. --fresh-source rebuilds them.

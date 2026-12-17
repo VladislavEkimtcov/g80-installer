@@ -36,7 +36,7 @@ func coreTests(_ t: T, _ env: TestEnv) {
     t.section("spec/cases")
     for (file, key) in [("format_bytes.json", "cases"), ("semver.json", "valid"), ("semver.json", "compare"),
                         ("update.json", "version_from_location"), ("update.json", "is_newer"),
-                        ("update_offer.json", "cases")] {
+                        ("update_offer.json", "cases"), ("source_key.json", "cases")] {
         let n = (loadJSON(FS.join(env.spec, "cases", file))[key] as? [Any])?.count ?? 0
         t.ok(n > 0, "spec/cases/\(file) has \(key) cases (\(n))")
     }
@@ -82,6 +82,22 @@ func coreTests(_ t: T, _ env: TestEnv) {
         }
         let core: Meta? = (c["core"] as? String).map { ["id": "g80.core", "version": $0] }
         t.eq(updateLines(info, core, opts), c["expect"] as? [String] ?? [], "update offer: \(c["name"]!)")
+    }
+
+    let sk = loadJSON(FS.join(env.spec, "cases", "source_key.json"))
+    t.eq(Sources.defaultURL, sk["default"] as? String ?? "", "the default source address, spelled as the reference spells it")
+    let skc = sk["cases"] as? [[String: Any]] ?? []
+    for c in skc {
+        let a = c["in"] as! String
+        let first = skc[(c["same_as"] as! NSNumber).intValue]["in"] as! String
+        t.eq(Sources.key(a) == Sources.key(first), true, "same source as \(first): \(a)")
+        t.eq(Sources.isDefault(a), c["is_default"] as! Bool, "is the default source: \(a)")
+    }
+    // and the ones that are not the same
+    for (i, c) in skc.enumerated() where (c["same_as"] as! NSNumber).intValue == i {
+        for (k, d) in skc.enumerated() where k < i && (d["same_as"] as! NSNumber).intValue == k {
+            t.ok(Sources.key(c["in"] as! String) != Sources.key(d["in"] as! String), "different sources: \(c["in"]!) / \(d["in"]!)")
+        }
     }
 
     t.section("BLAKE2b-512 (RFC 7693), Ed25519 (RFC 8032), CRC-32")

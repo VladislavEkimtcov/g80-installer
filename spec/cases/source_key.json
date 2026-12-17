@@ -1,0 +1,47 @@
+{
+  "generated": "tools/parity.py --export from g80installer.sources.source_key / is_default_source",
+  "about": "same_as: the first case that is the same source (host names ignore case, paths do not)",
+  "default": "https://VladislavEkimtcov.github.io/g80-source/",
+  "cases": [
+    {
+      "in": "https://VladislavEkimtcov.github.io/g80-source/",
+      "same_as": 0,
+      "is_default": true
+    },
+    {
+      "in": "https://VladislavEkimtcov.github.io/g80-source",
+      "same_as": 0,
+      "is_default": true
+    },
+    {
+      "in": "https://VladislavEkimtcov.github.io/g80-source/index.json",
+      "same_as": 0,
+      "is_default": true
+    },
+    {
+      "in": "https://VladislavEkimtcov.github.io/G80-Source/",
+      "same_as": 3,
+      "is_default": false
+    },
+    {
+      "in": "https://example.github.io/my-source",
+      "same_as": 4,
+      "is_default": false
+    },
+    {
+      "in": "https://Example.GitHub.io/my-source/",
+      "same_as": 4,
+      "is_default": false
+    },
+    {
+      "in": "https://EXAMPLE.GITHUB.IO/my-source/index.json",
+      "same_as": 4,
+      "is_default": false
+    },
+    {
+      "in": "https://example.github.io/My-Source/",
+      "same_as": 7,
+      "is_default": false
+    }
+  ]
+}

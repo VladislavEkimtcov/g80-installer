@@ -78,6 +78,17 @@ class TestSourcesAndDownload(unittest.TestCase):
         with self.assertRaises(SourceError):
             fetch(self.src_dir.as_uri(), config_dir=self.cfg)
 
+    def test_default_source_spelling_and_case_insensitive_hosts(self):
+        from g80installer.sources import DEFAULT_SOURCE_URL, SourceError, add_source, is_default_source, source_key
+        self.assertEqual(DEFAULT_SOURCE_URL, "https://VladislavEkimtcov.github.io/g80-source/")
+        self.assertTrue(is_default_source("https://VladislavEkimtcov.github.io/g80-source"))
+        self.assertTrue(is_default_source("https://VladislavEkimtcov.github.io/g80-source/index.json"))
+        # host names ignore case, paths do not
+        self.assertEqual(source_key("https://Example.GitHub.io/My-Source"), source_key("https://example.github.io/My-Source/"))
+        self.assertNotEqual(source_key("https://example.github.io/My-Source/"), source_key("https://example.github.io/my-source/"))
+        with self.assertRaises(SourceError):
+            add_source("https://VladislavEkimtcov.github.io/g80-source/index.json", pubkey_text="x", config_dir=self.tmp)
+
     def test_add_source_refuses_different_key_for_existing_url(self):
         src = add_source(self.src_dir, config_dir=self.cfg)
         self.assertTrue(src.pinned)

@@ -91,6 +91,8 @@ def main() -> int:
             today_fn=lambda: "2026-12-14",
         )
         app = G80App(root, flow, enable_timers=False)
+        # a neutral folder, not the developer's home (screenshots are published)
+        app._backup_dir_var.set("/Users/you/Documents/G80 card backup 2026-12-14")
         root.geometry("940x680+80+60")
 
         def snap(fname: str) -> None:

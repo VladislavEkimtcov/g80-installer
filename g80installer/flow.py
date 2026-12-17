@@ -30,6 +30,7 @@ from .sources import (
     add_source,
     fetch,
     fetch_local_folder,
+    is_default_source,
     list_sources,
     normalize_source_url,
     remove_source,
@@ -1107,7 +1108,7 @@ class Flow:
     def _run_preview_source(self, raw: str, pubkey_text: Optional[str]) -> None:
         try:
             norm = normalize_source_url(raw)
-            if norm == normalize_source_url(DEFAULT_SOURCE_URL):
+            if is_default_source(norm):
                 raise SourceError("already default source")
             pub = pubkey_text or _discover_pubkey(norm, opener=self._opener)
             pk = g80card.parse_pubkey(pub)

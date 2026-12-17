@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 from urllib.error import HTTPError, URLError
@@ -12,7 +13,7 @@ from urllib.request import Request, url2pathname, urlopen
 from ._platform import g80card, get_config_dir
 
 
-DEFAULT_SOURCE_URL = "https://vladislavekimtcov.github.io/g80-source/"
+DEFAULT_SOURCE_URL = "https://VladislavEkimtcov.github.io/g80-source/"
 DEFAULT_SOURCE_NAME = "G80 Apps"
 SOURCE_TRUST_WARNING = (
     "Apps from this source can change anything in your car. Only add sources you trust."
@@ -81,6 +82,20 @@ def normalize_source_url(url_or_path: Union[str, Path]) -> str:
         return raw
     p = Path(raw).expanduser().resolve()
     return str(p)
+
+
+def source_key(url_or_path: Union[str, Path]) -> str:
+    """What two source addresses are compared by: normalized, with the scheme and host in lower case (host
+    names ignore case): typing a host in other capitals still finds the same source."""
+    norm = normalize_source_url(url_or_path)
+    m = re.match(r"^([A-Za-z][A-Za-z0-9+.-]*://)([^/]*)(.*)$", norm)
+    if m and not norm.startswith("file://"):
+        return m.group(1).lower() + m.group(2).lower() + m.group(3)
+    return norm
+
+
+def is_default_source(url_or_path: Union[str, Path]) -> bool:
+    return source_key(url_or_path) == source_key(DEFAULT_SOURCE_URL)
 
 
 def _is_https_url(s: str) -> bool:
@@ -260,8 +275,9 @@ def list_sources(config_dir: Optional[Union[str, Path]] = None) -> List[Source]:
 def _find_pinned_record(
     norm_url: str, records: List[Dict[str, Any]]
 ) -> Optional[Dict[str, Any]]:
+    key = source_key(norm_url)
     for rec in records:
-        if rec.get("url") == norm_url:
+        if isinstance(rec.get("url"), str) and source_key(rec["url"]) == key:
             return rec
     return None
 
@@ -322,7 +338,7 @@ def add_source(
 ) -> Source:
     """Add and pin a source using Trust On First Use (spec 91 section 1)."""
     norm_url = normalize_source_url(url)
-    if norm_url == normalize_source_url(DEFAULT_SOURCE_URL):
+    if is_default_source(norm_url):
         raise SourceError("cannot override the built-in default source")
 
     records = _load_pinned_records(config_dir)
@@ -369,10 +385,10 @@ def remove_source(
 ) -> bool:
     """Remove a user-added source from config. Returns True if removed."""
     norm_url = normalize_source_url(url)
-    if norm_url == normalize_source_url(DEFAULT_SOURCE_URL):
+    if is_default_source(norm_url):
         raise SourceError("cannot remove the default source")
     records = _load_pinned_records(config_dir)
-    new_records = [rec for rec in records if rec.get("url") != norm_url]
+    new_records = [rec for rec in records if not (isinstance(rec.get("url"), str) and source_key(rec["url"]) == source_key(norm_url))]
     if len(new_records) == len(records):
         return False
     _save_pinned_records(new_records, config_dir)
@@ -397,11 +413,11 @@ def fetch(
     """
     if isinstance(source_or_url, Source):
         norm_url = normalize_source_url(source_or_url.url)
-        is_def = source_or_url.is_default or norm_url == normalize_source_url(DEFAULT_SOURCE_URL)
+        is_def = source_or_url.is_default or is_default_source(norm_url)
         pinned_pub = source_or_url.pubkey_text if source_or_url.pinned else None
     else:
         norm_url = normalize_source_url(source_or_url)
-        is_def = norm_url == normalize_source_url(DEFAULT_SOURCE_URL)
+        is_def = is_default_source(norm_url)
         pinned_pub = None
 
     if is_def:
