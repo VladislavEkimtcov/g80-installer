@@ -7,6 +7,7 @@ import sys
 from typing import Any, Dict, List, Optional, Sequence
 import zipfile
 
+from .texts import TEXTS
 from . import __version__
 from ._platform import g80card, get_config_dir
 from .apply import ApplyError, apply, get_log_path
@@ -321,7 +322,7 @@ def _cmd_install(args: argparse.Namespace, config_dir: Path) -> int:
 
     if report.arm_action == "install":
         print(
-            "Put the card back in the car. Start the car. Press Settings, then Update. Follow the screen."
+            TEXTS["done_update_needed"]
         )
     else:
         print("Put the card back in the car. Your apps are ready.")
@@ -361,7 +362,7 @@ def _cmd_remove(args: argparse.Namespace, config_dir: Path) -> int:
         eject(args.mount)
         print(f"Ejected {args.mount}.")
     print(
-        "Put the card back in the car. Start the car. Press Settings, then Update. Follow the screen."
+        TEXTS["done_update_needed"]
     )
     return 0
 
