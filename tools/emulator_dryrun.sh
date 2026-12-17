@@ -4,6 +4,8 @@
 #
 #   tools/emulator_dryrun.sh [--keep] [--native]
 #
+# --packages <dir>: skip step 1 and use the .g80pkg files in <dir> (for example the GitHub Release assets),
+#   so what is about to be listed in a source is what the emulator runs. The apps checked are the ones there.
 # --native: step 3 runs the native macOS port's Flow (mac/, built by mac/build.sh) instead of the Python
 # reference's, so the card the car sees was written by the Mac app's own code.
 #
@@ -26,9 +28,10 @@ PLAT=${G80_PLATFORM:-$(cd "$here/../g80-platform" && pwd)}
 APPS_DIR=${G80_APPS_DIR:-$(cd "$here/.." && pwd)}
 export G80_INSTANCE=${G80_INSTANCE:-1}
 [ "$G80_INSTANCE" = 3 ] && { echo "instance 3 belongs to another agent" >&2; exit 2; }
-KEEP=""; NATIVE=""
-for a in "$@"; do
-    case "$a" in --keep) KEEP=--keep ;; --native) NATIVE=1 ;; esac
+KEEP=""; NATIVE=""; PKGS=""
+while [ $# -gt 0 ]; do
+    case "$1" in --keep) KEEP=--keep ;; --native) NATIVE=1 ;; --packages) PKGS=$(cd "$2" && pwd); shift ;; esac
+    shift
 done
 OEM=${G80_OEM_STOCK:-$HOME/Downloads/NaU/magic_sd/g80mod/oem_stock}
 LIST=${G80_OEM_LIST:-$HOME/Downloads/NaU/oem_sd_card_backup_20261120/files_sha256.txt}
@@ -38,17 +41,27 @@ src=$EV/source; drives=$EV/drives; card=$drives/GENESIS_SD; cfg=$EV/config
 mkdir -p "$src" "$card/Data" "$cfg"
 G80CARD() { PYTHONPATH="$PLAT/g80card" python3 -m g80card "$@"; }
 
+if [ -n "$PKGS" ]; then
+    echo "== packages (given: $PKGS)"
+    cp "$PKGS"/*.g80pkg "$src/" && ls "$src"
+    ( cd "$PLAT" && [ -f build/launcher/VERSION ] || ./build.sh ) > "$EV/build_platform.txt" 2>&1
+else
 echo "== packages (from the new repos)"
-( cd "$PLAT" && ./build.sh ) > "$EV/build_platform.txt" 2>&1 || { echo "platform build failed"; tail -20 "$EV/build_platform.txt"; exit 1; }
-G80CARD pack-core "$PLAT" "$src/core.g80pkg" > "$EV/pack_core.txt" 2>&1 || { echo "pack-core failed"; tail -20 "$EV/pack_core.txt"; exit 1; }
-for a in carplay durak q20 broadsheet; do
-    d=$APPS_DIR/g80-app-$a
-    G80_PLATFORM=$PLAT "$d/package.sh" > "$EV/package_$a.txt" 2>&1 || { echo "package $a failed"; tail -20 "$EV/package_$a.txt"; exit 1; }
-    f=$(sed -n 's/^path: *//p' "$EV/package_$a.txt" | tail -1)
-    cp "$f" "$src/" && echo "  $(basename "$f")  ($(git -C "$d" log -1 --format=%h))"
-done
-c=$(PYTHONPATH="$PLAT/g80card" python3 -c 'import g80card, sys; m = g80card.check_package(sys.argv[1]); print("%s-%s.g80pkg" % (m["id"], m["version"]))' "$src/core.g80pkg") \
-    && mv "$src/core.g80pkg" "$src/$c" && echo "  $c  (platform $(git -C "$PLAT" log -1 --format=%h))"
+    ( cd "$PLAT" && ./build.sh ) > "$EV/build_platform.txt" 2>&1 || { echo "platform build failed"; tail -20 "$EV/build_platform.txt"; exit 1; }
+    G80CARD pack-core "$PLAT" "$src/core.g80pkg" > "$EV/pack_core.txt" 2>&1 || { echo "pack-core failed"; tail -20 "$EV/pack_core.txt"; exit 1; }
+    for a in carplay durak q20 broadsheet; do
+        d=$APPS_DIR/g80-app-$a
+        G80_PLATFORM=$PLAT "$d/package.sh" > "$EV/package_$a.txt" 2>&1 || { echo "package $a failed"; tail -20 "$EV/package_$a.txt"; exit 1; }
+        f=$(sed -n 's/^path: *//p' "$EV/package_$a.txt" | tail -1)
+        cp "$f" "$src/" && echo "  $(basename "$f")  ($(git -C "$d" log -1 --format=%h))"
+    done
+    c=$(PYTHONPATH="$PLAT/g80card" python3 -c 'import g80card, sys; m = g80card.check_package(sys.argv[1]); print("%s-%s.g80pkg" % (m["id"], m["version"]))' "$src/core.g80pkg") \
+        && mv "$src/core.g80pkg" "$src/$c" && echo "  $c  (platform $(git -C "$PLAT" log -1 --format=%h))"
+fi
+APPS=$(PYTHONPATH="$PLAT/g80card" python3 -c 'import g80card, glob, sys
+print(" ".join(sorted(m["id"] for m in (g80card.check_package(f) for f in glob.glob(sys.argv[1] + "/*.g80pkg")) if m["type"] == "app")))' "$src")
+export G80_E2E_APPS="$APPS"
+echo "  apps: $APPS"
 
 echo "== the card (OEM root files + stand-in map)"
 for f in AppUpgrade .lge.upgrade.xml .lge.upgrade_enc.xml $VER; do
@@ -104,17 +117,18 @@ s = flow.card_summary()
 check(flow.state == "card" and s["title"] == TEXTS["card_title_map"], "the card is found and called a map card",
       "%s %s" % (flow.state, s.get("title")))
 opts = {o.id: o for o in flow.app_options}
-check(set(opts) >= {"carplay", "durak", "q20", "broadsheet"}, "the four apps are offered", sorted(opts))
+want = os.environ.get("G80_E2E_APPS", "carplay durak q20 broadsheet").split()
+check(set(opts) >= set(want), "the apps are offered (%s)" % ", ".join(want), sorted(opts))
 check(opts.get("carplay") is not None and opts["carplay"].allowed and opts["carplay"].selected_by_default,
       "CarPlay allowed and ticked by default")
-flow.set_selected_apps(["carplay", "durak", "q20", "broadsheet"])
+flow.set_selected_apps(want)
 check(flow.start_install(background=True), "Install starts")
 flow.wait_idle(timeout=300)
 check(flow.state == "done", "done screen", "%s %s %s" % (flow.state, flow.error_title, flow.error_message))
 check(flow.done_message == TEXTS["done_update_needed"], "done: the car needs the update (%r)" % flow.done_message)
 check(len(ejected) == 1, "the card was ejected once", ejected)
 st = g80card.card_state(drives / "GENESIS_SD")
-check(sorted(st["apps"]) == ["broadsheet", "carplay", "durak", "q20"], "the card holds the four apps", st)
+check(sorted(st["apps"]) == sorted(want), "the card holds the apps", st)
 print("  card: %s" % json.dumps(st, sort_keys=True))
 sys.exit(1 if fails else 0)
 PY
@@ -124,7 +138,7 @@ if [ -n "$NATIVE" ]; then
     echo "== the native macOS port, welcome to done"
     t=$here/build/mac/g80mac-tests
     [ -x "$t" ] || { echo "no $t: run mac/build.sh first"; exit 1; }
-    "$t" flow-dryrun "$src" "$drives" "$cfg" --repo "$here" 2>&1 | tee "$EV/installer_native.txt"
+    "$t" flow-dryrun "$src" "$drives" "$cfg" --repo "$here" --apps "$APPS" 2>&1 | tee "$EV/installer_native.txt"
     [ "${PIPESTATUS[0]}" = 0 ] || { echo "native installer part FAILED"; exit 1; }
 fi
 
