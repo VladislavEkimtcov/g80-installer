@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - "v*"
+  # dry run: the same tests and builds, uploaded as run artifacts (no tag, no release)
+  workflow_dispatch:
 
 jobs:
   build:
@@ -65,7 +67,15 @@ jobs:
           G80_VENV_DIR: ${{ runner.temp }}\g80venv
         run: .\packaging\build_windows.ps1
 
+      - name: Upload builds (dry run)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ runner.os }}
+          path: ${{ runner.os == 'macOS' && 'dist/*.dmg' || 'dist/*.zip' }}
+
       - name: Upload release asset
+        if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
           files: ${{ runner.os == 'macOS' && 'dist/*.dmg' || 'dist/*.zip' }}

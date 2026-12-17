@@ -42,6 +42,13 @@ jobs:
           G80_PLATFORM: ${{ github.workspace }}/g80-platform
         run: python -m unittest discover -s tests -v
 
+      - name: Native Windows installer tests (in-box .NET Framework 4.8 csc, C# 5)
+        if: runner.os == 'Windows'
+        shell: cmd
+        env:
+          G80_PLATFORM: ${{ github.workspace }}\g80-platform
+        run: windows\build.cmd
+
       - name: Run g80card C4 and C2 vector tests
         shell: bash
         run: |
