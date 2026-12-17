@@ -386,6 +386,14 @@ def check_export(errors):
     try:
         fresh = export(os.path.join(tmp, "spec"), reuse_source=os.path.join(ROOT, "spec", "vectors", "source"))
         cur = os.path.join(ROOT, "spec")
+        if os.path.isdir(cur):
+            shutil.copytree(cur, os.path.join(tmp, "current"))
+            cur = os.path.join(tmp, "current")
+        # git keeps no empty folders (a blank stick's before/): an empty folder counts as no folder
+        for side in (str(fresh), cur):
+            for dirpath, dirs, files in os.walk(side, topdown=False):
+                if os.path.isdir(dirpath) and not os.listdir(dirpath):
+                    os.rmdir(dirpath)
         diffs = []
 
         def walk(a, b, rel=""):

@@ -98,3 +98,7 @@ python3 -m unittest discover -s tests
 python3 tools/parity.py --check-export   # PARITY.md tags + spec/ still what the reference makes
 mac/build.sh                             # the native macOS port and its tests
 ```
+
+What a developer needs, and nothing more: this repo with `g80-platform` beside it (at `PLATFORM_REF`, or
+`G80_PLATFORM=...`), Python 3.9+ (standard library only), and for `mac/` Xcode or the Command Line Tools
+(`swiftc`). The Windows port builds with what Windows ships (`windows/build.cmd`). No package managers.
