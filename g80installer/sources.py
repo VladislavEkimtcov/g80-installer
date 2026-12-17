@@ -42,7 +42,13 @@ Opener = Callable[..., Any]
 
 
 def default_pubkey_path() -> Path:
-    """Return the path to the bundled default source public key."""
+    """Return the path to the bundled default source public key.
+
+    G80_DEFAULT_PUBKEY_FILE replaces it (the tests point it at a placeholder, so they never reach the
+    real default source over the network)."""
+    override = os.environ.get("G80_DEFAULT_PUBKEY_FILE")
+    if override:
+        return Path(override)
     return Path(__file__).resolve().parent / "keys" / "default.pub"
 
 
