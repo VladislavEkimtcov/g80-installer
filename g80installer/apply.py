@@ -8,6 +8,8 @@ from pathlib import Path
 import shutil
 import stat
 import tempfile
+import json
+import zipfile
 from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from ._platform import g80card, get_config_dir
@@ -62,6 +64,7 @@ def _write_log(message: str, config_dir: Optional[Union[str, Path]] = None) -> N
         handler.close()
 
 
+# feature: apply.clean_dot_files
 def clean_dot_underscore_files(mount: Union[str, Path]) -> int:
     """Remove macOS AppleDouble '._*' files at the card root and under g80apps/."""
     root = Path(mount)
@@ -112,6 +115,30 @@ def _expected_core_targets(
     return expected
 
 
+INSTALLED_RECORD = ".package.json"
+
+
+def write_installed_records(root: Path, app_pkg_paths: Sequence[Union[str, Path]]) -> List[Tuple[Path, str]]:
+    """Put each app package's own package.json at g80apps/<id>/.package.json (what version is on the card).
+
+    The desktop installer's addition after g80card's install: the launcher reads only app.json, and pack_app
+    leaves dot files out, so the record changes nothing else on the card. Returns [(path, sha256)] to verify.
+    """
+    written: List[Tuple[Path, str]] = []
+    for ap in app_pkg_paths:
+        with zipfile.ZipFile(ap, "r") as zf:
+            data = zf.read("package.json")
+        app_id = str(json.loads(data.decode("utf-8"))["id"])
+        dst = root / "g80apps" / app_id / INSTALLED_RECORD
+        with open(dst, "wb") as out:
+            out.write(data)
+            out.flush()
+            os.fsync(out.fileno())
+        os.chmod(dst, 0o644)
+        written.append((dst, g80card.sha256_bytes(data)))
+    return written
+
+
 def _parse_state_root_hashes(state_path: Path) -> List[Tuple[str, str]]:
     if not state_path.is_file():
         return []
@@ -123,6 +150,7 @@ def _parse_state_root_hashes(state_path: Path) -> List[Tuple[str, str]]:
     return out
 
 
+# feature: apply.verify
 def verify_written_files(
     mount: Union[str, Path],
     app_pkg_paths: Sequence[Union[str, Path]],
@@ -207,6 +235,7 @@ def _sync_fs() -> None:
         os.sync()
 
 
+# feature: card.arm, card.stash, card.ver_patch, card.templates
 def apply(
     plan: Plan,
     mount: Union[str, Path],
@@ -258,7 +287,10 @@ def apply(
                     if (app_dir / "app.json").is_file():
                         try:
                             out_pkg = tmp_dir / f"{name}.g80pkg"
-                            g80card.pack_app(app_dir, out_pkg)
+                            from .recognize import read_installed_version
+
+                            # keep the version the card says it has (app.json's version is the protocol's)
+                            g80card.pack_app(app_dir, out_pkg, version=read_installed_version(app_dir))
                             app_pkg_paths.append(out_pkg)
                             continue
                         except g80card.PackageError:
@@ -285,6 +317,7 @@ def apply(
             dst_dir = root / "g80apps" / app_name
             extra_verified.extend(_copy_dir_plain_with_hashes(backup_dir, dst_dir))
 
+        extra_verified.extend(write_installed_records(root, app_pkg_paths))
         removed_dots = clean_dot_underscore_files(root)
         _sync_fs()
 

@@ -49,15 +49,27 @@ jobs:
           python g80-platform/g80card/tests/test_g80card.py
           python g80-platform/g80card/tests/test_index.py
 
-      - name: Build macOS .app and .dmg
+      - name: Parity ledger and spec export
         if: runner.os == 'macOS'
         shell: bash
         env:
           G80_PLATFORM: ${{ github.workspace }}/g80-platform
-          G80_VENV_DIR: ${{ runner.temp }}/g80venv
+        run: python3 tools/parity.py --check-export
+
+      # The native macOS port (mac/) is what Mac owners get: no Python inside. The updater fetches
+      # G80-Apps-macOS.zip from the newest release, so that name never changes.
+      - name: Build native macOS app (.dmg + G80-Apps-macOS.zip)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          G80_PLATFORM: ${{ github.workspace }}/g80-platform
         run: |
-          uname -m
-          ./packaging/build_mac.sh
+          tag="${GITHUB_REF_NAME:-}"
+          ver=$(sed -n 's/^__version__ = "\([^"]*\)".*/\1/p' g80installer/__init__.py)
+          if [ "${{ github.event_name }}" = push ] && [ "$tag" != "v$ver" ]; then
+            echo "tag $tag does not match g80installer/__init__.py $ver" >&2; exit 1
+          fi
+          mac/build.sh --release
 
       - name: Build Windows onedir .exe and .zip
         if: runner.os == 'Windows'
@@ -72,10 +84,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: installer-${{ runner.os }}
-          path: ${{ runner.os == 'macOS' && 'dist/*.dmg' || 'dist/*.zip' }}
+          path: ${{ runner.os == 'macOS' && 'dist/*' || 'dist/*.zip' }}
 
       - name: Upload release asset
         if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ runner.os == 'macOS' && 'dist/*.dmg' || 'dist/*.zip' }}
+          files: ${{ runner.os == 'macOS' && 'dist/*' || 'dist/*.zip' }}

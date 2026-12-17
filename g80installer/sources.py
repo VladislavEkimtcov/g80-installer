@@ -217,6 +217,7 @@ def _save_pinned_records(
     os.replace(tmp, sf)
 
 
+# feature: sources.default
 def default_source() -> Source:
     """Return the built-in default source descriptor."""
     pub: Optional[str] = None
@@ -309,6 +310,7 @@ def _pin_source(
     )
 
 
+# feature: sources.tofu
 def add_source(
     url: Union[str, Path],
     *,
@@ -377,6 +379,7 @@ def remove_source(
     return True
 
 
+# feature: crypto.minisign
 def fetch(
     source_or_url: Union[Source, str, Path],
     *,

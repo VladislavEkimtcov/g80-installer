@@ -47,6 +47,7 @@ def _capture_window(root, out_path: Path) -> bool:
     return True
 
 
+# feature: dev.screenshots
 def main() -> int:
     try:
         import tkinter as tk

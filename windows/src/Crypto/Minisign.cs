@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
+// feature: crypto.minisign
 namespace G80Apps.Crypto
 {
     public class MinisignException : Exception

@@ -9,6 +9,9 @@ or Python. Ships as one self-contained `.exe`.
 `windows-latest`. The UI, drive/card logic, download, and sources are **not** built yet.
 
 **The remaining work and the hard rules are the handoff spec in [`../docs/native-ports.md`](../docs/native-ports.md).**
+This port is for people (owners download it); the Python reference is for agents. Parity with the reference
+and the finished macOS port is tracked in [`../PARITY.md`](../PARITY.md) (`python3 tools/parity.py` lists what
+Windows owes) and tested through [`../spec/`](../spec/) (texts, cases, byte-exact card vectors).
 
 ```cmd
 build.cmd            rem build + run the crypto tests (g80-platform next to this repo, or set G80_PLATFORM)

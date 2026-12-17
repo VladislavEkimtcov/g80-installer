@@ -1,0 +1,9 @@
+d Data
+d Data/maps
+d Documents
+d Documents/keep
+f .lge.upgrade.xml cdd714f16548c3dc4d73aa760871a761aedc6ee17c0a6b95a08cb05c51c50952 -
+f 2017_G80_9_2_in_touch_USA.ver ebcb2430bb47eb04494bfa69c7f04e099d0b96aff4e7cb2bf3cd5f81fa1d891a -
+f AppUpgrade c15d22c34c10af09ca57e094150ec4fc3652a01c628476f7be7663c67cdd0c08 x
+f Data/maps/tile.bin cb0b200db49193405a642743a0d7ec6ef7ef9d985f77ee5bf59f6ac6b9258e27 -
+f Documents/keep/save.txt b072885a36ba742a882e9a6db2be87feca22e4ea463bc6cb5f3adf9f685d978c -

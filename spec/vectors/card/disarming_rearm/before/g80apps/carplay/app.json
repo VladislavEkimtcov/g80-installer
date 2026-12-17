@@ -1,0 +1,1 @@
+{"id": "carplay", "name": "CarPlay", "version": 1, "exec": "bin/carplay", "protocol": "g80app/1", "min_free_mb": 8}

@@ -1,0 +1,49 @@
+{
+  "generated": "tools/parity.py --export from g80installer.flow.format_bytes",
+  "cases": [
+    {
+      "in": 0,
+      "expect": "0 B"
+    },
+    {
+      "in": 1,
+      "expect": "1 B"
+    },
+    {
+      "in": 1023,
+      "expect": "1023 B"
+    },
+    {
+      "in": 1024,
+      "expect": "1.0 KB"
+    },
+    {
+      "in": 1536,
+      "expect": "1.5 KB"
+    },
+    {
+      "in": 5427,
+      "expect": "5.3 KB"
+    },
+    {
+      "in": 1048575,
+      "expect": "1024.0 KB"
+    },
+    {
+      "in": 1048576,
+      "expect": "1.0 MB"
+    },
+    {
+      "in": 9800000000,
+      "expect": "9.1 GB"
+    },
+    {
+      "in": 1073741824,
+      "expect": "1.0 GB"
+    },
+    {
+      "in": 47700000000,
+      "expect": "44.4 GB"
+    }
+  ]
+}

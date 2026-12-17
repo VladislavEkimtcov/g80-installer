@@ -53,6 +53,43 @@ class CardInfo:
     free_bytes: int
     total_bytes: int
     problems: List[str] = field(default_factory=list)
+    # app id -> the package version this installer put there (g80apps/<id>/.package.json); None when unknown
+    app_versions: Dict[str, Optional[str]] = field(default_factory=dict)
+    # app id -> the name in its app.json on the card (shown when no source lists the app)
+    app_names: Dict[str, str] = field(default_factory=dict)
+
+
+INSTALLED_RECORD = ".package.json"
+
+
+# feature: card.update_offer
+def read_app_name(app_dir: Path) -> Optional[str]:
+    """The "name" in g80apps/<id>/app.json, or None."""
+    try:
+        import json
+
+        meta = json.loads((app_dir / "app.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    name = meta.get("name") if isinstance(meta, dict) else None
+    return name.strip() if isinstance(name, str) and name.strip() else None
+
+
+def read_installed_version(app_dir: Path) -> Optional[str]:
+    """The version in g80apps/<id>/.package.json (written by apply), or None for a card made otherwise."""
+    rec = app_dir / INSTALLED_RECORD
+    if not rec.is_file():
+        return None
+    try:
+        import json
+
+        meta = json.loads(rec.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    ver = meta.get("version") if isinstance(meta, dict) else None
+    if isinstance(ver, str) and g80card.is_valid_semver(ver) and meta.get("id") == app_dir.name:
+        return ver
+    return None
 
 
 def _is_ours_app_upgrade(path: Path) -> bool:
@@ -135,6 +172,7 @@ def _normalize_reported_ver(val: str) -> Optional[str]:
     return cleaned
 
 
+# feature: car.report
 def _read_newest_car_report(root: Path) -> Optional[CarReport]:
     probe_dir = root / "g80probe"
     if not probe_dir.is_dir():
@@ -231,6 +269,7 @@ def _read_newest_car_report(root: Path) -> Optional[CarReport]:
     )
 
 
+# feature: card.recognize
 def inspect(mount: Union[str, Path]) -> CardInfo:
     """Inspect a mounted card or USB stick and return a CardInfo summary.
 
@@ -306,4 +345,6 @@ def inspect(mount: Union[str, Path]) -> CardInfo:
         free_bytes=int(usage.free),
         total_bytes=int(usage.total),
         problems=problems,
+        app_versions={aid: read_installed_version(root / "g80apps" / aid) for aid in apps},
+        app_names={aid: n for aid in apps for n in [read_app_name(root / "g80apps" / aid)] if n},
     )

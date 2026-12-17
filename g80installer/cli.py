@@ -320,12 +320,10 @@ def _cmd_install(args: argparse.Namespace, config_dir: Path) -> int:
         eject(args.mount)
         print(f"Ejected {args.mount}.")
 
-    if report.arm_action == "install":
-        print(
-            TEXTS["done_update_needed"]
-        )
+    if report.state.get("state") == "armed":
+        print(TEXTS["done_update_needed"])
     else:
-        print("Put the card back in the car. Your apps are ready.")
+        print(TEXTS["done_no_update"])
     return 0
 
 
@@ -411,6 +409,7 @@ def _cmd_gui(args: argparse.Namespace, config_dir: Path) -> int:
     )
 
 
+# feature: ref.cli
 def main(
     argv: Optional[Sequence[str]] = None,
     *,

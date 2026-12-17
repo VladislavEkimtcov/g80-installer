@@ -3,3 +3,5 @@
 *.cs text eol=crlf
 *.csproj text eol=crlf
 *.xaml text eol=crlf
+# card vectors are bytes (CRLF and LF on purpose): never convert
+spec/vectors/** -text

@@ -18,6 +18,8 @@ jobs:
     steps:
       - name: Checkout g80-installer
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Read PLATFORM_REF
         id: plat
@@ -54,3 +56,21 @@ jobs:
         run: |
           python g80-platform/g80card/tests/test_g80card.py
           python g80-platform/g80card/tests/test_index.py
+
+      - name: Parity ledger (PARITY.md vs feature tags; one port changed alone)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          G80_PLATFORM: ${{ github.workspace }}/g80-platform
+        run: |
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          python3 tools/parity.py --diff "$base" --check-export
+
+      - name: Native macOS app (universal release build, tests against spec/, FAT image + eject)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          G80_PLATFORM: ${{ github.workspace }}/g80-platform
+        run: |
+          mac/build.sh --release
+          build/mac/g80mac-tests --repo "$PWD" --app "build/mac/G80 Apps.app" --disk-image

@@ -1,5 +1,6 @@
 """Headless tests for Flow state machine and plain-language wording rules."""
 
+import json
 import os
 from pathlib import Path
 import re
@@ -25,6 +26,15 @@ from tests.helpers import (
 
 
 FORBIDDEN_WORDS = ("mount", "armed", "payload", "manifest", "sha256", "index")
+
+
+def _disarm_like_the_car(card: Path) -> None:
+    """What the car's installer leaves after INSTALLED: the card's own root files back, STATE disarmed."""
+    inst = card / "g80apps" / ".installer"
+    for f in sorted((inst / "stash").iterdir()):
+        shutil.copyfile(f, card / f.name)
+    st = inst / "STATE"
+    st.write_text(st.read_text(encoding="utf-8").replace("state armed", "state disarmed"), encoding="utf-8")
 
 
 class TestTextsAndFlow(unittest.TestCase):
@@ -160,10 +170,119 @@ class TestTextsAndFlow(unittest.TestCase):
         summary = flow.card_summary()
         self.assertIn("1.5.0", summary["car_line"])
 
-        # Add CarPlay (already armed with matching core 1.5.0 -> no Update needed!).
+        # Add CarPlay (already armed with the matching core 1.5.0: not armed again). The card is still armed,
+        # so the car will offer the update: the done screen must say so (it used to say "apps are ready").
         flow.start_install(background=False)
         self.assertEqual(flow.state, "done")
+        self.assertIsNone(flow.apply_report.arm_action)
+        self.assertEqual(flow.apply_report.state["state"], "armed")
+        self.assertEqual(flow.done_message, TEXTS["done_update_needed"])
+
+    def test_disarmed_card_with_uptodate_car_says_apps_ready(self):
+        card = make_synthetic_map_card(self.drives_root / "DONE_SD")
+        core_entry = next(p for p in self.index["packages"] if p["id"] == "g80.core")
+        q20_entry = next(p for p in self.index["packages"] if p["id"] == "q20")
+        flow_inspect_via_plan(card, [q20_entry], core_entry, self.src_dir, self.cfg)
+        # the car ran it and disarmed the card (STATE disarmed), and reports 1.5.0
+        _disarm_like_the_car(card)
+        rep = card / "g80probe" / "install_20261214_100000_1"
+        rep.mkdir(parents=True)
+        (rep / "RESULT_CODE").write_text("installed\n", encoding="utf-8")
+        (rep / "REPORT.txt").write_text("this card installs shell 1.0.2, launcher 1.5.0\n", encoding="utf-8")
+        flow = self._make_flow()
+        flow.next_from_welcome(background=False)
+        self.assertEqual(flow.state, "card")
+        self.assertEqual(flow.card_summary()["updates"], [])
+        flow.start_install(background=False)
+        self.assertEqual(flow.state, "done")
+        self.assertEqual(flow.apply_report.state["state"], "disarmed")
         self.assertEqual(flow.done_message, TEXTS["done_no_update"])
+
+    def test_installed_versions_recorded_and_updates_offered(self):
+        card = make_synthetic_map_card(self.drives_root / "GENESIS_SD")
+        flow = self._make_flow()
+        flow.next_from_welcome(background=False)
+        flow.set_selected_apps(["carplay", "q20"])
+        flow.start_install(background=False)
+        self.assertEqual(flow.state, "done")
+        rec = json.loads((card / "g80apps" / "carplay" / ".package.json").read_text(encoding="utf-8"))
+        self.assertEqual((rec["id"], rec["version"]), ("carplay", "1.2.0"))
+
+        # pretend the card holds older versions, and the car an older system
+        for app_id, old in (("carplay", "1.1.0"), ("q20", "1.1.0")):
+            p = card / "g80apps" / app_id / ".package.json"
+            meta = json.loads(p.read_text(encoding="utf-8"))
+            meta["version"] = old
+            p.write_text(json.dumps(meta), encoding="utf-8")
+        _disarm_like_the_car(card)
+        rep = card / "g80probe" / "install_20261214_100000_1"
+        rep.mkdir(parents=True)
+        (rep / "RESULT_CODE").write_text("installed\n", encoding="utf-8")
+        (rep / "REPORT.txt").write_text("this card installs shell 1.0.2, launcher 1.4.0\n", encoding="utf-8")
+
+        flow.start_over()
+        flow.next_from_welcome(background=False)
+        self.assertEqual(flow.state, "card")
+        summary = flow.card_summary()
+        self.assertEqual(summary["updates"], [
+            TEXTS["card_update_line"].format(name=TEXTS["card_update_system_name"], old="1.4.0", new="1.5.0"),
+            TEXTS["card_update_line"].format(name="CarPlay", old="1.1.0", new="1.2.0"),
+        ])
+        self.assertEqual(summary["primary_text"], TEXTS["btn_update_card"])
+        by_id = {o.id: o for o in flow.app_options}
+        self.assertTrue(by_id["carplay"].is_update)
+        self.assertFalse(by_id["q20"].is_update)  # 1.1.0 is the newest q20 here
+        self.assertEqual(flow.selected_app_ids, {"carplay", "q20"})
+        self.assertEqual(flow.plan.arm_action, "install")
+        flow.start_install(background=False)
+        self.assertEqual(flow.state, "done")
+        self.assertEqual(flow.done_message, TEXTS["done_update_needed"])
+        rec = json.loads((card / "g80apps" / "carplay" / ".package.json").read_text(encoding="utf-8"))
+        self.assertEqual(rec["version"], "1.2.0")
+
+        # the card now carries 1.5.0 for the car (the car still says 1.4.0): nothing more to offer
+        # an up-to-date card offers nothing and keeps "Continue"
+        flow.start_over()
+        flow.next_from_welcome(background=False)
+        summary = flow.card_summary()
+        self.assertEqual(summary["updates"], [])
+        self.assertEqual(summary["primary_text"], TEXTS["btn_continue"])
+
+    def test_card_apps_named_from_the_card_when_no_source_lists_them(self):
+        card = make_synthetic_map_card(self.drives_root / "GENESIS_SD")
+        flow = self._make_flow()
+        flow.next_from_welcome(background=False)
+        flow.set_selected_apps(["carplay", "q20"])
+        flow.start_install(background=False)
+        self.assertEqual(flow.state, "done")
+        # an empty (but valid) source: what the owner's published source serves before any release is listed
+        empty = self.tmp / "empty_source"
+        empty.mkdir()
+        index = (json.dumps({"format": 1, "name": "Empty", "updated": "2026-12-14T06:46:00Z", "packages": []}) + "\n").encode()
+        (empty / "index.json").write_bytes(index)
+        from tests.helpers import load_test_seed
+        seed = load_test_seed()
+        (empty / "key.pub").write_text(g80card.pubkey_text(seed), encoding="utf-8")
+        (empty / "index.json.minisig").write_text(g80card.sign_minisig(seed, index), encoding="utf-8")
+        flow = self._make_flow(override_source=empty)
+        flow.next_from_welcome(background=False)
+        self.assertEqual(flow.state, "card")
+        summary = flow.card_summary()
+        self.assertEqual(summary["on_card_line"], TEXTS["card_on_card_apps"].format(apps="CarPlay, Twenty Questions"))
+        self.assertEqual(summary["blocker_text"], TEXTS["card_no_apps_available"])
+        self.assertFalse(summary["can_continue"])
+
+    def test_remove_keeps_installed_versions(self):
+        card = make_synthetic_map_card(self.drives_root / "GENESIS_SD")
+        flow = self._make_flow()
+        flow.next_from_welcome(background=False)
+        flow.start_install(background=False)
+        flow.start_over()
+        flow.next_from_welcome(background=False)
+        self.assertTrue(flow.start_remove(background=False))
+        self.assertEqual(flow.state, "done")
+        rec = json.loads((card / "g80apps" / "carplay" / ".package.json").read_text(encoding="utf-8"))
+        self.assertEqual(rec["version"], "1.2.0")
 
     def test_magic_card_shows_clear_refusal_screen(self):
         magic = make_synthetic_map_card(self.drives_root / "MAGIC_SD")

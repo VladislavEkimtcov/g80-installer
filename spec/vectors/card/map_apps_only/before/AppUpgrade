@@ -1,0 +1,3 @@
+#!/bin/bash
+# G80 Apps: checked installer / restorer for synthetic test
+echo ok

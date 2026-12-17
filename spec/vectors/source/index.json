@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "name": "G80 Test Source",
+  "maintainer": "Test Maintainer",
+  "updated": "2026-12-14T00:00:00Z",
+  "packages": [
+    {
+      "id": "g80.core",
+      "name": "G80 Core",
+      "version": "1.5.0",
+      "type": "system",
+      "url": "https://example.invalid/pkgs/g80.core-1.5.0.g80pkg",
+      "sha256": "7b769a158412d506496570b9c9b2427e85abca6896959e77390f5d4b02404a86",
+      "size": 4419,
+      "cars": [
+        "DH.USA.SOP.10.031"
+      ],
+      "media": [
+        "sd",
+        "usb"
+      ],
+      "description": ""
+    },
+    {
+      "id": "carplay",
+      "name": "CarPlay",
+      "version": "1.2.0",
+      "type": "app",
+      "url": "https://example.invalid/pkgs/carplay-1.2.0.g80pkg",
+      "sha256": "20195ae23bb2150829f32415b9283815a1f20c4a6dd66c11089ade69a7bc7e27",
+      "size": 1057,
+      "cars": [
+        "DH.USA.SOP.10.031"
+      ],
+      "media": [
+        "sd"
+      ],
+      "description": "CarPlay package",
+      "requires": {
+        "core": ">=1.5.0"
+      }
+    },
+    {
+      "id": "q20",
+      "name": "Twenty Questions",
+      "version": "1.1.0",
+      "type": "app",
+      "url": "https://example.invalid/pkgs/q20-1.1.0.g80pkg",
+      "sha256": "82729d6aa01ce4c78014e8d1baf9a516483221aad3fb6032d47910e1ce185d9e",
+      "size": 1062,
+      "cars": [
+        "DH.USA.SOP.10.031"
+      ],
+      "media": [
+        "sd",
+        "usb"
+      ],
+      "description": "Twenty Questions package",
+      "requires": {
+        "core": ">=1.4.0"
+      }
+    }
+  ]
+}

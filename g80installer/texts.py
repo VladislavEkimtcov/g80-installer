@@ -8,6 +8,7 @@ jargon.
 from typing import Any, Dict
 
 
+# feature: texts.all
 TEXTS: Dict[str, str] = {
     # Window & common buttons
     "app_title": "G80 Apps",
@@ -67,6 +68,12 @@ TEXTS: Dict[str, str] = {
     ),
     "card_apps_heading": "Choose the apps you want on this card:",
     "card_app_row": "{name} (v{version}, {size})",
+    "card_app_row_update": "{name} (v{old} → v{version}, {size}): update",
+    "card_updates_heading": "Updates are ready for your car:",
+    "card_update_line": "{name}: {old} → {new}",
+    "card_update_system_name": "G80 Apps system",
+    "card_updates_nudge": "Update this card, then put it in the car to get the newer versions.",
+    "btn_update_card": "Update this card",
     "card_app_reason_usb": "Needs your map SD card (your iPhone uses the USB port)",
     "card_app_reason_core": "Needs system update {req}",
     "card_space_line": "Space needed: {need} of {free} free",

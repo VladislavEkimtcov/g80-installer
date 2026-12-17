@@ -1,0 +1,7 @@
+ACTION install
+VERSION shell 1.0.2
+VERSION launcher 1.5.0
+SUPPORTED DH.USA.SOP.10.031 2023-07-12 2.6.37
+FILE /app/bin/AppXMData payload/AppXMData 0000000000000000000000000000000000000000000000000000000000000000
+SELFTEST /app/bin/AppXMData --selftest
+TREE /usr_data/g80/launcher tree/launcher launcher.list

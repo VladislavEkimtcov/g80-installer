@@ -132,6 +132,14 @@ class AppOption:
     allowed: bool
     reason: Optional[str]
     selected_by_default: bool
+    installed_version: Optional[str] = None  # on the card now (None: not there, or not known)
+
+    @property
+    def is_update(self) -> bool:
+        """On the card in an older version than the one offered."""
+        if not self.allowed or not self.installed_version:
+            return False
+        return g80card.parse_semver(self.installed_version) < g80card.parse_semver(self.version)
 
 
 @dataclass(frozen=True)
@@ -151,6 +159,7 @@ def _entry_display_size(entry: Dict[str, Any]) -> int:
     return int(entry.get("size", 0) or 0)
 
 
+# feature: flow.errors
 def _map_exception_message(exc: Exception, *, pkg_name: str = "") -> str:
     """Translate internal errors into plain language without jargon."""
     msg = str(exc)
@@ -174,6 +183,37 @@ def _map_exception_message(exc: Exception, *, pkg_name: str = "") -> str:
     if isinstance(exc, (RecognizeError, g80card.CardError, g80card.PackageError)):
         return t("err_generic")
     return t("err_generic")
+
+
+# feature: card.update_offer
+def update_lines(info: CardInfo, core: Optional[Dict[str, Any]], options: Sequence[AppOption]) -> List[str]:
+    """What has a newer version here than on this card or in the car (spec/cases/update_offer.json).
+
+    The system: the car's launcher (its newest report) or, with no report, the launcher this card is armed
+    with, older than the newest core; not when the card already carries that core for the car. Apps: the
+    version recorded on the card (g80apps/<id>/.package.json) older than the one offered.
+    """
+    lines: List[str] = []
+    if core is not None:
+        cr = info.car_report
+        have = cr.launcher_version if cr is not None and cr.status == "installed" else None
+        if have is None and info.card_state == "armed" and info.action == "install":
+            have = info.armed_launcher_version
+        try:
+            core_v = g80card.parse_semver(str(core["version"]))
+            newer = have is not None and g80card.parse_semver(have) < core_v
+            armed = info.armed_launcher_version
+            if (newer and info.card_state == "armed" and info.action == "install" and armed
+                    and g80card.parse_semver(armed) >= core_v):
+                newer = False  # already on this card, waiting for the car to run it
+        except g80card.PackageError:
+            newer = False
+        if newer:
+            lines.append(t("card_update_line", name=t("card_update_system_name"), old=have, new=str(core["version"])))
+    for opt in options:
+        if opt.is_update:
+            lines.append(t("card_update_line", name=opt.name, old=opt.installed_version, new=opt.version))
+    return lines
 
 
 class Flow:
@@ -366,6 +406,7 @@ class Flow:
 
     # --- Drive polling & card inspection ---
 
+    # feature: flow.insert_poll
     def poll_drives(self, *, background: bool = True) -> None:
         if self.state != "insert" or self.loading_card:
             return
@@ -448,6 +489,7 @@ class Flow:
 
         return core_entry, all_apps
 
+    # feature: card.app_list
     def _build_app_options(
         self,
         card_info: CardInfo,
@@ -522,6 +564,7 @@ class Flow:
                     allowed=allowed,
                     reason=reason,
                     selected_by_default=default_tick,
+                    installed_version=card_info.app_versions.get(pid),
                 )
             )
         return options
@@ -629,6 +672,7 @@ class Flow:
 
     # --- Plain-language presentation helpers for Card screen ---
 
+    # feature: card.summary
     def card_summary(self) -> Dict[str, Any]:
         """Return plain-language fields for the Card screen."""
         info = self.card_info
@@ -658,7 +702,7 @@ class Flow:
             car_line = t("card_car_none")
 
         if info.apps:
-            name_map = {o.id: o.name for o in self.app_options}
+            name_map = self._app_names()
             pretty = ", ".join(name_map.get(aid, aid) for aid in info.apps)
             on_card_line = t("card_on_card_apps", apps=pretty)
         else:
@@ -705,6 +749,7 @@ class Flow:
         can_continue = bool(
             self.selected_app_ids and self.plan is not None and not self.plan.blockers
         )
+        updates = self.available_updates()
         return {
             "title": title,
             "sw_line": sw_line,
@@ -715,7 +760,21 @@ class Flow:
             "blocker_text": blocker_text,
             "can_continue": can_continue,
             "can_remove": self.core_entry is not None and info.kind != "magic",
+            "updates": updates,
+            "primary_text": t("btn_update_card") if updates else t("btn_continue"),
         }
+
+    def available_updates(self) -> List[str]:
+        """'Name: 1.0.0 -> 1.0.1' lines for what on this card (or in the car) has a newer version here."""
+        if self.card_info is None:
+            return []
+        return update_lines(self.card_info, self.core_entry, self.app_options)
+
+    def _app_names(self) -> Dict[str, str]:
+        """Display names: the sources' names, else the card's own app.json names, else the id."""
+        names: Dict[str, str] = dict(self.card_info.app_names) if self.card_info is not None else {}
+        names.update({o.id: o.name for o in self.app_options})
+        return names
 
     def _software_warning_text(self) -> Optional[str]:
         info = self.card_info
@@ -762,6 +821,7 @@ class Flow:
         )
         return True
 
+    # feature: card.remove
     def start_remove(self, *, background: bool = True) -> bool:
         with self._lock:
             if self.state != "card" or self.card_info is None or self.core_entry is None:
@@ -890,9 +950,12 @@ class Flow:
             self._log(f"eject_failed mount={info.mount} error={exc}")
             eject_warn = t("done_eject_warning")
 
+        # feature: flow.done
+        # What the car will do with this card: an armed card brings up the update offer (also one armed by an
+        # earlier run and not armed again now), any other card just carries apps.
         done_msg = (
             t("done_update_needed")
-            if report.arm_action in ("install", "restore")
+            if report.state.get("state") == "armed"
             else t("done_no_update")
         )
         with self._lock:
@@ -925,6 +988,7 @@ class Flow:
             self.state = "backup"
         self._emit("state_changed", state="backup")
 
+    # feature: card.backup
     def start_backup(
         self, target_dir: Union[str, Path], *, background: bool = True
     ) -> bool:
@@ -1174,6 +1238,7 @@ class Flow:
     def default_report_path(self) -> Path:
         return Path.home() / "Documents" / f"G80-Apps-report-{self._today_fn()}.zip"
 
+    # feature: report.zip
     def save_report(self, out_zip: Union[str, Path]) -> Path:
         """Write a support zip with installer logs and any card g80probe/ reports."""
         target = Path(out_zip).expanduser()

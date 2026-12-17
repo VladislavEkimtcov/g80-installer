@@ -51,6 +51,7 @@ def _add_unique(items: List[str], text: str) -> None:
         items.append(text)
 
 
+# feature: plan.version_gate, plan.space
 def make_plan(
     card_info: CardInfo,
     selected_entries: Sequence[Dict[str, Any]],

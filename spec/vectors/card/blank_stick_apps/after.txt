@@ -1,0 +1,9 @@
+d Documents
+d g80apps
+d g80apps/.installer
+d g80apps/q20
+d g80apps/q20/bin
+d g80apps/q20/data
+f g80apps/q20/app.json 7a5216741916ab51efdf6647a65d85bbb919e65bc17bec57bbbfa2480246df89 -
+f g80apps/q20/bin/q20 cdee95c5a2fd416b2dc4bcfe50a9f3fcec036fccf59fee7758e68e1bbeb8e19b x
+f g80apps/q20/data/icon.png e076a300acc203a436071603570de6939828a6c7693fb1d51e854b2744e50bf3 -

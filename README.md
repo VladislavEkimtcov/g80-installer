@@ -2,20 +2,32 @@
 
 Desktop installer for macOS and Windows that prepares a Genesis G80 (2017–2020, 9.2" screen) map SD card or a USB stick with homebrew apps using `g80card` from `g80-platform`.
 
-**Status:** Core library and CLI (T3.1), Tk desktop GUI (T3.2), and unsigned release builds (T3.3: macOS `.app`/`.dmg` and Windows `.exe` via CI).
+## Who uses what
 
-The shipped installer is being rewritten to rely on native OS capability — a single self-contained Windows
-`.exe` (C# / WPF, no Python runtime) and a native macOS app — so a non-technical owner can download and run it
-with nothing else installed. The remaining work and the rules are in **[docs/native-ports.md](docs/native-ports.md)**;
-the current Python app stays the reference and test oracle.
+| | For | What it is |
+|---|---|---|
+| **macOS app** ([`mac/`](mac/README.md)) | **people** | native Swift/AppKit app, nothing else to install, updates itself from GitHub Releases. **Ready.** |
+| **Windows app** ([`windows/`](windows/README.md)) | **people** | native C#/WPF `.exe` on the .NET Framework 4.8 that Windows ships. In progress (crypto done); until it is ready the Windows download is the packaged Python app. |
+| **Python reference** (`g80installer/`, this README's CLI and GUI sections) | **agents** | the oracle and test bed: CLI, fake drives, the emulator dry run. Not what owners download. |
+
+The three share no code. They stay in lockstep through [`PARITY.md`](PARITY.md) (one row per feature, tagged in
+each codebase, checked by `tools/parity.py` in CI) and [`spec/`](spec/): every user-visible string, small
+cases, a signed TEST source and byte-exact card layouts, exported from the reference and read by every
+port's tests. The remaining Windows work and the rules: **[docs/native-ports.md](docs/native-ports.md)**.
 
 ## Download and open
 
 1. Download the latest release from GitHub Releases:
-   - **macOS (Apple Silicon):** `G80-Apps-Installer-<version>.dmg`
+   - **macOS (Apple Silicon and Intel, macOS 11+):** `G80-Apps-Installer-<version>.dmg` (the native app; it
+     updates itself after that, from `G80-Apps-macOS.zip` in the newest release)
    - **Windows 11:** `G80-Apps-Installer-<version>-windows.zip`
-2. Because the app is open-source and **not code-signed** with a paid developer certificate (macOS builds are ad-hoc signed so Apple Silicon Macs can run them), your OS will ask you to allow it the first time.
+2. Because the app is open-source and **not code-signed** with a paid developer certificate (macOS builds are ad-hoc signed so Apple Silicon Macs can run them), your OS will ask you to allow it the first time. (Mac updates it installs itself do not ask again.)
    See **[Can't open G80 Apps?](docs/cant-open.md)** for step-by-step instructions on macOS 15+ and Windows 11.
+
+## The Python reference (for agents)
+
+Everything from here down is the reference implementation: what agents run, test and measure the ports
+against. People use the apps above.
 
 ## Requirements (running from source)
 
@@ -61,15 +73,16 @@ Without `--yes`, `install` and `remove` print the full plan (including warnings 
 
 ## Build it yourself
 
-Release packages use PyInstaller in `onedir` mode (`G80 Apps.app` on macOS, `G80 Apps/` zipped on Windows). `onedir` is used rather than `onefile` because `onefile` unpacks Python and Tcl/Tk into a temporary folder on every launch, adding startup delay and extra Windows Defender/SmartScreen checks.
+The macOS release is the native app: `mac/build.sh --release` (see [mac/README.md](mac/README.md)). The
+Windows release is, for now, the Python reference packaged by PyInstaller in `onedir` mode (`G80 Apps.app` on macOS, `G80 Apps/` zipped on Windows). `onedir` is used rather than `onefile` because `onefile` unpacks Python and Tcl/Tk into a temporary folder on every launch, adding startup delay and extra Windows Defender/SmartScreen checks.
 
 1. Check out `g80-platform` at the commit pinned in `PLATFORM_REF` next to this repo (`../g80-platform`), or set `G80_PLATFORM=/path/to/g80-platform`.
 2. Ensure Python 3.12 (with `tkinter`) is installed. Build tools (`pyinstaller`) are installed into a temporary virtualenv under `$TMPDIR` (`%TEMP%` on Windows) so your global Python stays clean.
-3. On **macOS**:
+3. On **macOS** (a packaged reference for comparison only; it is not released any more):
    ```bash
    ./packaging/build_mac.sh
    ```
-   This generates the app icon (`tools/make_app_icon.py`), builds `dist/G80 Apps.app` (ad-hoc signed), checks `codesign -dv`, and writes `dist/G80-Apps-Installer-<version>.dmg` with an `/Applications` link.
+   This generates the app icon (`tools/make_app_icon.py`), builds `dist/G80 Apps.app` (ad-hoc signed), checks `codesign -dv`, and writes `dist/G80-Apps-Installer-<version>.dmg` with an `/Applications` link: the same name as the native release, so keep them apart.
 4. On **Windows 11 (PowerShell)**:
    ```powershell
    .\packaging\build_windows.ps1
@@ -82,4 +95,6 @@ All tests run offline against synthetic cards and fake OS drive outputs:
 
 ```bash
 python3 -m unittest discover -s tests
+python3 tools/parity.py --check-export   # PARITY.md tags + spec/ still what the reference makes
+mac/build.sh                             # the native macOS port and its tests
 ```

@@ -1,0 +1,106 @@
+# Feature parity: the reference, Mac and Windows
+
+G80 Apps has three implementations that share no code:
+
+- **The Python reference** (`g80installer/` + `g80card` from `g80-platform`) is **for agents**: it is the oracle
+  the ports are measured against and the test bed for new behaviour (CLI, fake drives, emulator dry runs). It is
+  not what owners download.
+- **The macOS port** (`mac/`, Swift + AppKit) and **the Windows port** (`windows/`, C# 5 + WPF on .NET Framework
+  4.8) are **for people**: one download each, nothing else to install, published in GitHub Releases.
+
+This file lists what each one does. `tools/parity.py` checks it against the code, and CI runs that check.
+
+**How it works** (the same system as [broadsheet](https://github.com/VladislavEkimtcov/broadsheet)'s `PARITY.md`)
+
+- Every user-visible feature has a row and a stable ID (`card.arm`). IDs never change, so
+  `grep -rn "feature: card.arm"` finds the code in every implementation and `git log -S"feature: card.arm"` its
+  history.
+- The code marks where each feature starts with a comment: `# feature: card.arm` in Python,
+  `// feature: card.arm` in Swift and C# (several IDs: `// feature: a, b`).
+- **Behaviour with a right answer lives in [`spec/`](spec/)**, and every implementation's tests read the same
+  files. Most of it is **exported from the reference** by `python3 tools/parity.py --export`, so the reference
+  stays the oracle:
+  - `spec/texts.json`: every user-visible string, verbatim from `texts.py`. The Mac app loads this file itself
+    (copied into its Resources), so the wording cannot drift.
+  - `spec/cases/*.json`: small cases (`format_bytes`, semver rules; `update.json` is hand-written, the
+    self-updater has no reference).
+  - `spec/vectors/source/`: a local source signed with the TEST key (core 1.5.0, CarPlay, Twenty Questions).
+  - `spec/vectors/card/`: **byte-exact card layouts**. `g80card.install_card` ran on each `before/` card with
+    the packages and arm action in `cases.json`; `after.txt` lists every folder and every file's SHA-256 and
+    executable bit afterwards (or the refusal, card unchanged). A port passes when its card writer leaves the
+    same bytes: first arm, re-arm, apps only, restore, stock, a power cut mid-disarm, CRLF `.ver`, LF XML,
+    blank sticks, and four refusals.
+  - `python3 tools/parity.py --check-export` fails when `spec/` is not what the reference makes now (CI).
+
+**Statuses**
+
+| | |
+|---|---|
+| ✅ | Done. The code must carry the ID's tag. |
+| ⏳ | Owed: another implementation has it, this one doesn't yet. |
+| ⚠️ | Divergent on purpose. Notes must say why. |
+| — | Doesn't apply. Notes must say why. |
+
+**When you change one implementation** (rules for people and agents, also in [AGENTS.md](AGENTS.md)): add or
+update the row in the same commit. Port the change, or mark the others ⏳. A change to the reference's
+behaviour is followed by `tools/parity.py --export`, and the ports' tests then show what they owe.
+`tools/parity.py --diff origin/main` fails when some implementations' code changed, others' didn't and this
+file didn't, unless a commit in the range has a `Parity: none` trailer (refactors and fixes that change
+nothing a user sees). Otherwise add a trailer like `Parity: card.arm ref=✅ mac=✅ windows=⏳`.
+
+Versions: one version for all (`g80installer/__init__.py`), one tag ships every port. Last full sync of the
+reference and Mac: 0.4.0 (2026-12-17). Windows: crypto only so far (`windows/README.md`).
+
+## Screens
+
+| ID | Feature | Reference | Mac | Windows | Notes |
+|---|---|---|---|---|---|
+| `texts.all` | Every user-visible string, word for word (`spec/texts.json`) | ✅ | ✅ | ⏳ | Mac reads the exported file at run time |
+| `ui.screens` | Welcome, insert, card, backup, sources, preparing, done, error: same contents, same order | ✅ | ✅ | ⏳ | Reference: Tk. Mac: AppKit. Screenshots: `docs/screens/`, `docs/screens/mac/` |
+| `ui.big_type` | Big type for older eyes: titles 24 pt, headings 20 pt, text and buttons 18 pt; Return presses the main button | ✅ | ✅ | ⏳ |  |
+| `flow.insert_poll` | Looks for drives every second; one drive is picked by itself, several give a list | ✅ | ✅ | ⏳ | Mac redraws the list only when it changes |
+| `card.summary` | Card screen: kind, software version, what the car has, what the card has, notes (USB, interrupted update, map update removed the apps, software not tested), space needed, why Continue is off | ✅ | ✅ | ⏳ | Apps on the card are named from the sources, else from their own `app.json` (a source with nothing listed showed raw ids before 0.4.0) |
+| `card.app_list` | App choices: the newest version the core allows; CarPlay first and ticked; apps on the card ticked; greyed with the reason (needs the map card, needs a system update) | ✅ | ✅ | ⏳ |  |
+| `flow.done` | Done screen: the update popup first, then the menu path, whenever the card ends up armed (also armed by an earlier run); "apps are ready" only for a card the car will not offer to update; apps on the card; the eject warning | ✅ | ✅ | ⏳ | Rule in `spec/cases/update_offer.json` (`done_text`). Until 0.4.0 it followed this run's arm only, and said "ready" for a card still armed from before |
+| `card.update_offer` | Updates: each app's installed version is recorded on the card (`g80apps/<id>/.package.json`); the card screen lists what is newer here ("CarPlay: 1.1.0 → 1.2.0", the system from the car's report or the card's arm) under "Updates are ready for your car", update rows say "v1.1.0 → v1.2.0", and the main button says "Update this card" | ✅ | ✅ | ⏳ | Cases: `spec/cases/update_offer.json`. The record is the installer's own addition after g80card's install (card vectors unchanged); cards written before 0.4.0 or by the `g80card` CLI have none, so their apps show no update until the next install. Remove Apps keeps the recorded versions |
+| `flow.errors` | Errors in plain words (source, download, write, verify, drive); Try again goes back a step; Save a report | ✅ | ✅ | ⏳ |  |
+| `flow.busy_close` | The window will not close while the card is being written or backed up | ✅ | ✅ | ⏳ | Mac: also Quit (⌘Q) |
+| `sources.screen` | Sources screen: the list, Remove for added ones, add by web address or folder | ✅ | ✅ | ⏳ |  |
+
+## Card and car
+
+| ID | Feature | Reference | Mac | Windows | Notes |
+|---|---|---|---|---|---|
+| `drives.list` | Finds removable drives (SD cards, USB sticks) with name, size and kind | ✅ | ✅ | ⏳ | Reference: `diskutil` plists / kernel32 / `/proc/mounts`. Mac: FileManager + DiskArbitration; disk images are left out unless `G80_ALLOW_DISK_IMAGES=1` (tests) |
+| `drives.eject` | Safe eject after the writes are synced and verified | ✅ | ✅ | ⏳ | Mac: `DADiskUnmount` + `DADiskEject` (no `diskutil`); a slot that refuses the physical eject after the unmount counts as ejected |
+| `card.recognize` | Map card, apps stick, blank, magic card; the card's own software version (never our bumped one); refusals (magic card, our AppUpgrade without STATE, two `.ver` files) | ✅ | ✅ | ⏳ |  |
+| `car.report` | Reads the car's newest `g80probe/` report: what the car runs now | ✅ | ✅ | ⏳ |  |
+| `plan.version_gate` | Arms the card only when the car needs the core (not set up, restored, older launcher or shell); an already-armed card is not armed again; requires.core checked | ✅ | ✅ | ⏳ |  |
+| `plan.space` | Space check: package sizes plus the largest `min_free_mb` | ✅ | ✅ | ⏳ |  |
+| `card.arm` | Writes the card: `g80apps/` swapped as a whole (Documents untouched), our AppUpgrade, STATE | ✅ | ✅ | ⏳ | Vectors: `spec/vectors/card` |
+| `card.stash` | First arm stashes the card's own AppUpgrade, XML and `.ver`; re-arm checks them against STATE; a power cut mid-disarm is mended | ✅ | ✅ | ⏳ | Vectors: `map_rearm`, `disarming_rearm`, `refuse_stash_lost` |
+| `card.ver_patch` | XML version raised by one (width and line ends kept); `.ver` CRC and size patched, every other byte and line end kept | ✅ | ✅ | ⏳ | Vectors: `crlf_ver`, `lf_xml_cp_off`. Mac works on the `.ver` bytes, so invalid UTF-8 there is kept, not dropped as the reference's `errors="ignore"` would |
+| `card.templates` | A blank stick gets root files made from the core's SUPPORTED line | ✅ | ✅ | ⏳ | Vector: `blank_stick_arm` |
+| `apply.verify` | After a sync, every written file is read back and its SHA-256 checked | ✅ | ✅ | ⏳ |  |
+| `apply.clean_dot_files` | Removes `._*` files at the root and under `g80apps/` | ✅ | ✅ | ⏳ | Mac writes with plain `write(2)`, so it makes none; the sweep stays for files copied by Finder |
+| `card.remove` | Remove Apps from my car: arm restore, the apps on the card kept | ✅ | ✅ | ⏳ |  |
+| `card.backup` | Back up the whole card to a folder (not inside the card) | ✅ | ✅ | ⏳ |  |
+| `report.zip` | Save a report: installer logs and the card's `g80probe/` | ✅ | ✅ | ⏳ |  |
+
+## Sources and downloads
+
+| ID | Feature | Reference | Mac | Windows | Notes |
+|---|---|---|---|---|---|
+| `crypto.minisign` | minisign signatures (`ED` BLAKE2b-512 prehash and `Ed`), Ed25519, key id | ✅ | ✅ | ✅ | Vectors: `g80-platform/tests/vectors/index`. Mac: CryptoKit Ed25519/SHA-2, BLAKE2b in Swift |
+| `sources.default` | The owner's source built in, with its key (`4CA5B5A71BCCD352`) | ✅ | ✅ | ⏳ | Mac bundles `g80installer/keys/default.pub` |
+| `sources.tofu` | Adding a source: its name and key id shown, "I trust this source" tick, key pinned; a pinned source signed by another key is refused | ✅ | ✅ | ⏳ | `sources.json` is the same file in the same folder (`~/Library/Application Support/G80 Apps`) |
+| `download.verify` | Packages fetched over HTTPS (or from a local source), size-capped, checked against the signed index's SHA-256, kept in a cache by hash, re-checked before use | ✅ | ✅ | ⏳ |  |
+
+## The app itself
+
+| ID | Feature | Reference | Mac | Windows | Notes |
+|---|---|---|---|---|---|
+| `update.self` | Release builds update themselves: `HEAD /releases/latest` (no API, no rate limit) 30 s after launch, every 4 h and on wake; the new build downloaded and checked in the background; "Updating on restart (vA -> vB)"; swapped on quit | — | ✅ | ⏳ | Cases: `spec/cases/update.json`. The reference runs from source (agents). Mac: asset `G80-Apps-macOS.zip`, staged as `.G80 Apps.app.new` beside the app, checked (bundle id, the tag's version, Mach-O, code signature); off where the app's folder is not writable without a password. Developer builds have no updater |
+| `dev.fake_drives` | `--fake-drives`, `--source`, `--config-dir` for safe runs without a card | ✅ | ✅ | ⏳ |  |
+| `dev.screenshots` | Screenshots of every screen from fixtures | ✅ | ✅ | ⏳ | Reference: `tools/screenshots.py`. Mac: `mac/tools/screenshots.sh` (`--screenshot-tour`) |
+| `ref.cli` | Command line: list-drives, inspect, sources, install, remove, report | ✅ | — | — | For agents and tests; people use the window |

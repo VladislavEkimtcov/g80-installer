@@ -332,6 +332,7 @@ def _list_linux_drives(
     return drives
 
 
+# feature: drives.list
 def list_drives(
     *,
     platform: Optional[str] = None,
@@ -370,6 +371,7 @@ def _windows_flush_volume(mount: str) -> None:
         os.sync()
 
 
+# feature: drives.eject
 def eject(
     drive: Union[Drive, str, Path],
     *,

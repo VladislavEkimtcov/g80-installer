@@ -1,0 +1,9 @@
+state disarming
+action install
+armed 2026-12-17T12:00:00 shell 1.0.2 launcher 1.5.0
+stash AppUpgrade c15d22c34c10af09ca57e094150ec4fc3652a01c628476f7be7663c67cdd0c08
+stash .lge.upgrade.xml cdd714f16548c3dc4d73aa760871a761aedc6ee17c0a6b95a08cb05c51c50952
+stash 2017_G80_9_2_in_touch_USA.ver ebcb2430bb47eb04494bfa69c7f04e099d0b96aff4e7cb2bf3cd5f81fa1d891a
+root AppUpgrade e0f7790a22f38309ba93f9bad9be3361681db683c2367519c42743dc6b0f8442
+root .lge.upgrade.xml 64a7029ddf984afaa6de46f9a22170537982e9493674e76a9cfc9c7715e8142f
+root 2017_G80_9_2_in_touch_USA.ver 6468ef2e3abb768180281fa77b055ebfdf366f5c9d1ed6e0bc324a992576cc89

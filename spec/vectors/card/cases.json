@@ -1,0 +1,146 @@
+{
+  "generated": "tools/parity.py --export: g80card.install_card on each before/ (STATE time 2026-12-17T12:00:00)",
+  "stamp": "2026-12-17T12:00:00",
+  "cases": [
+    {
+      "name": "map_first_arm",
+      "note": "factory map card, first arm: stash the OEM root files, our AppUpgrade, bumped XML, patched .ver",
+      "core": "g80.core-1.5.0.g80pkg",
+      "arm": "install",
+      "apps": [
+        "carplay-1.2.0.g80pkg",
+        "q20-1.1.0.g80pkg"
+      ],
+      "error": null
+    },
+    {
+      "name": "map_rearm",
+      "note": "armed card armed again: stash kept, apps replaced as a whole",
+      "core": "g80.core-1.5.0.g80pkg",
+      "arm": "install",
+      "apps": [
+        "q20-1.1.0.g80pkg"
+      ],
+      "error": null
+    },
+    {
+      "name": "map_apps_only",
+      "note": "no core: only g80apps/ changes; the installer payload is carried over",
+      "core": null,
+      "arm": null,
+      "apps": [
+        "carplay-1.2.0.g80pkg"
+      ],
+      "error": null
+    },
+    {
+      "name": "map_restore",
+      "note": "Remove Apps from my car: arm restore, apps kept",
+      "core": "g80.core-1.5.0.g80pkg",
+      "arm": "restore",
+      "apps": [
+        "carplay-1.2.0.g80pkg",
+        "q20-1.1.0.g80pkg"
+      ],
+      "error": null
+    },
+    {
+      "name": "map_stock",
+      "note": "arm stock: writes g80cp_off",
+      "core": "g80.core-1.5.0.g80pkg",
+      "arm": "stock",
+      "apps": [],
+      "error": null
+    },
+    {
+      "name": "disarming_rearm",
+      "note": "power cut during the car's disarm: the factory XML is back at the root; re-arm puts it back in the stash",
+      "core": "g80.core-1.5.0.g80pkg",
+      "arm": "install",
+      "apps": [
+        "carplay-1.2.0.g80pkg"
+      ],
+      "error": null
+    },
+    {
+      "name": "crlf_ver",
+      "note": "a .ver with CRLF line ends keeps them (every byte but the two patched fields)",
+      "core": "g80.core-1.5.0.g80pkg",
+      "arm": "install",
+      "apps": [
+        "carplay-1.2.0.g80pkg"
+      ],
+      "error": null
+    },
+    {
+      "name": "lf_xml_cp_off",
+      "note": "an LF .lge.upgrade.xml stays LF; arm install removes g80cp_off",
+      "core": "g80.core-1.5.0.g80pkg",
+      "arm": "install",
+      "apps": [
+        "carplay-1.2.0.g80pkg"
+      ],
+      "error": null
+    },
+    {
+      "name": "blank_stick_arm",
+      "note": "empty USB stick: root files from templates made from the core's SUPPORTED line",
+      "core": "g80.core-1.5.0.g80pkg",
+      "arm": "install",
+      "apps": [
+        "q20-1.1.0.g80pkg"
+      ],
+      "error": null
+    },
+    {
+      "name": "blank_stick_apps",
+      "note": "empty USB stick, apps only",
+      "core": null,
+      "arm": null,
+      "apps": [
+        "q20-1.1.0.g80pkg"
+      ],
+      "error": null
+    },
+    {
+      "name": "refuse_magic",
+      "note": "magic card: refused, unchanged",
+      "core": "g80.core-1.5.0.g80pkg",
+      "arm": "install",
+      "apps": [
+        "carplay-1.2.0.g80pkg"
+      ],
+      "error": "<card> is a magic card (AppUpgrade.oem / g80mod/oem_stock): one card, one job"
+    },
+    {
+      "name": "refuse_ours_unarmed",
+      "note": "our AppUpgrade at the root without STATE: refused, unchanged",
+      "core": "g80.core-1.5.0.g80pkg",
+      "arm": "install",
+      "apps": [
+        "carplay-1.2.0.g80pkg"
+      ],
+      "error": "the root AppUpgrade is our installer but the card has no armed STATE: it would be stashed as the card's own file. Put the card's factory AppUpgrade, .lge.upgrade.xml and .ver back first."
+    },
+    {
+      "name": "refuse_two_vers",
+      "note": "two .ver files: refused, unchanged",
+      "core": "g80.core-1.5.0.g80pkg",
+      "arm": "install",
+      "apps": [
+        "carplay-1.2.0.g80pkg"
+      ],
+      "error": "more than one .ver at the card root"
+    },
+    {
+      "name": "refuse_stash_lost",
+      "note": "a stashed OEM file no longer matches STATE: refused, unchanged",
+      "core": "g80.core-1.5.0.g80pkg",
+      "arm": "install",
+      "apps": [
+        "carplay-1.2.0.g80pkg"
+      ],
+      "error": "stash/AppUpgrade does not match STATE: the card's own AppUpgrade is lost; restore it from the OEM card backup"
+    }
+  ]
+}

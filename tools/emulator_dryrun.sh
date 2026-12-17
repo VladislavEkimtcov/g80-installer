@@ -2,7 +2,10 @@
 # Installer dry run (split plan T3.4): the desktop installer prepares a copy of the real OEM map card, then
 # the emulator runs it the owner's way.
 #
-#   tools/emulator_dryrun.sh [--keep]
+#   tools/emulator_dryrun.sh [--keep] [--native]
+#
+# --native: step 3 runs the native macOS port's Flow (mac/, built by mac/build.sh) instead of the Python
+# reference's, so the card the car sees was written by the Mac app's own code.
 #
 # 1. Packages built only from the new repos: the platform (./build.sh, g80card pack-core) and the four app
 #    repos beside it (package.sh), put in a local source signed with the platform's TEST key.
@@ -23,7 +26,10 @@ PLAT=${G80_PLATFORM:-$(cd "$here/../g80-platform" && pwd)}
 APPS_DIR=${G80_APPS_DIR:-$(cd "$here/.." && pwd)}
 export G80_INSTANCE=${G80_INSTANCE:-1}
 [ "$G80_INSTANCE" = 3 ] && { echo "instance 3 belongs to another agent" >&2; exit 2; }
-KEEP=""; [ "${1:-}" = --keep ] && KEEP=--keep
+KEEP=""; NATIVE=""
+for a in "$@"; do
+    case "$a" in --keep) KEEP=--keep ;; --native) NATIVE=1 ;; esac
+done
 OEM=${G80_OEM_STOCK:-$HOME/Downloads/NaU/magic_sd/g80mod/oem_stock}
 LIST=${G80_OEM_LIST:-$HOME/Downloads/NaU/oem_sd_card_backup_20261120/files_sha256.txt}
 VER=2017_G80_9_2_in_touch_USA.ver
@@ -52,8 +58,8 @@ done
 echo "stand-in map data" > "$card/Data/map_standin.bin"
 
 echo "== the installer, welcome to done"
-( cd "$here" && G80_PLATFORM=$PLAT python3 - "$src" "$drives" "$cfg" "$PLAT" <<'PY'
-import json, sys
+( cd "$here" && NATIVE=$NATIVE G80_PLATFORM=$PLAT python3 - "$src" "$drives" "$cfg" "$PLAT" <<'PY'
+import json, os, sys
 from pathlib import Path
 src, drives, cfg, plat = (Path(a) for a in sys.argv[1:5])
 from g80installer._platform import g80card
@@ -82,6 +88,8 @@ pub = g80card.pubkey_text(seed, untrusted_comment="TEST KEY - never sign a real 
 (src / "index.json.minisig").write_text(
     g80card.sign_minisig(seed, index, trusted_comment="timestamp:1765929600 file:index.json"))
 add_source(str(src), pubkey_text=pub, config_dir=cfg)
+if os.environ.get("NATIVE"):
+    sys.exit(0)   # the native port walks the screens (below)
 
 ejected = []
 flow = Flow(config_dir=cfg, list_drives_fn=lambda: list_fake_drives(drives),
@@ -112,6 +120,13 @@ sys.exit(1 if fails else 0)
 PY
 ) 2>&1 | tee "$EV/installer.txt"
 [ "${PIPESTATUS[0]}" = 0 ] || { echo "installer part FAILED"; exit 1; }
+if [ -n "$NATIVE" ]; then
+    echo "== the native macOS port, welcome to done"
+    t=$here/build/mac/g80mac-tests
+    [ -x "$t" ] || { echo "no $t: run mac/build.sh first"; exit 1; }
+    "$t" flow-dryrun "$src" "$drives" "$cfg" --repo "$here" 2>&1 | tee "$EV/installer_native.txt"
+    [ "${PIPESTATUS[0]}" = 0 ] || { echo "native installer part FAILED"; exit 1; }
+fi
 
 echo "== the emulator, the owner's way (platform E2E E3 E4 with this card)"
 "$PLAT/tests/emulator_e2e.sh" --card-dir "$card" $KEEP E3 E4 2>&1 | tee "$EV/emulator.txt"

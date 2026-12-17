@@ -1,0 +1,1 @@
+{"id": "q20", "name": "Twenty Questions", "version": 1, "exec": "bin/q20", "protocol": "g80app/1", "min_free_mb": 2}

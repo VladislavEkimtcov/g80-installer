@@ -1,0 +1,31 @@
+{
+  "about": "The self-updater (PARITY.md update.self): the newest version from GitHub's Location header for HEAD /releases/latest, and when it counts as newer. Hand-written (the reference has no updater); every port's tests read it.",
+  "version_from_location": [
+    {"name": "full release tag URL", "in": "https://github.com/VladislavEkimtcov/g80-installer/releases/tag/v0.5.0", "expect": "0.5.0"},
+    {"name": "relative Location", "in": "/VladislavEkimtcov/g80-installer/releases/tag/v1.2.3", "expect": "1.2.3"},
+    {"name": "uppercase V, trailing slash and query", "in": "https://github.com/VladislavEkimtcov/g80-installer/releases/tag/V0.6.1/?ref=latest", "expect": "0.6.1"},
+    {"name": "tag without v", "in": "https://github.com/VladislavEkimtcov/g80-installer/releases/tag/0.7.0", "expect": "0.7.0"},
+    {"name": "two-part tag", "in": "https://github.com/VladislavEkimtcov/g80-installer/releases/tag/v1.2", "expect": "1.2"},
+    {"name": "pre-release tag is ignored", "in": "https://github.com/VladislavEkimtcov/g80-installer/releases/tag/v0.6.0-rc1", "expect": null},
+    {"name": "no release yet: GitHub sends /releases", "in": "https://github.com/VladislavEkimtcov/g80-installer/releases", "expect": null},
+    {"name": "empty Location", "in": "", "expect": null},
+    {"name": "no Location", "in": null, "expect": null}
+  ],
+  "is_newer": [
+    {"name": "minor bump", "remote": "0.5.0", "local": "0.4.0", "expect": true},
+    {"name": "patch bump", "remote": "0.4.1", "local": "0.4.0", "expect": true},
+    {"name": "numbers, not text", "remote": "0.10.0", "local": "0.9.0", "expect": true},
+    {"name": "same version", "remote": "0.4.0", "local": "0.4.0", "expect": false},
+    {"name": "older remote", "remote": "0.3.9", "local": "0.4.0", "expect": false},
+    {"name": "two-part remote equals x.y.0", "remote": "0.4", "local": "0.4.0", "expect": false},
+    {"name": "two-part remote newer", "remote": "0.5", "local": "0.4.9", "expect": true},
+    {"name": "garbage remote", "remote": "latest", "local": "0.4.0", "expect": false}
+  ],
+  "staging": {
+    "asset": "G80-Apps-macOS.zip",
+    "download": ".G80 Apps.app.download",
+    "new": ".G80 Apps.app.new",
+    "old": ".G80 Apps.app.old",
+    "pending_text": "Updating on restart (v{current} -> v{tag})"
+  }
+}

@@ -87,6 +87,7 @@ def _stream_to_file(src_stream: Any, dst_path: Path, max_bytes: int, url: str) -
         os.fsync(out.fileno())
 
 
+# feature: download.verify
 def get(
     entry: Dict[str, Any],
     cache_dir: Union[str, Path],

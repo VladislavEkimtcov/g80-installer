@@ -1,0 +1,71 @@
+{
+  "generated": "tools/parity.py --export from g80card.is_valid_semver / parse_semver",
+  "valid": [
+    {
+      "in": "0.0.0",
+      "valid": true
+    },
+    {
+      "in": "1.2.3",
+      "valid": true
+    },
+    {
+      "in": "10.0.1",
+      "valid": true
+    },
+    {
+      "in": "01.2.3",
+      "valid": false
+    },
+    {
+      "in": "1.2",
+      "valid": false
+    },
+    {
+      "in": "1.2.3.4",
+      "valid": false
+    },
+    {
+      "in": "1.2.3-rc1",
+      "valid": false
+    },
+    {
+      "in": " 1.2.3",
+      "valid": false
+    },
+    {
+      "in": "v1.2.3",
+      "valid": false
+    },
+    {
+      "in": "1.10.0",
+      "valid": true
+    },
+    {
+      "in": "1.9.9",
+      "valid": true
+    }
+  ],
+  "compare": [
+    {
+      "a": "1.9.9",
+      "b": "1.10.0",
+      "expect": -1
+    },
+    {
+      "a": "1.5.0",
+      "b": "1.5.0",
+      "expect": 0
+    },
+    {
+      "a": "2.0.0",
+      "b": "1.99.99",
+      "expect": 1
+    },
+    {
+      "a": "0.0.1",
+      "b": "0.1.0",
+      "expect": -1
+    }
+  ]
+}

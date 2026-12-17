@@ -1,0 +1,35 @@
+d Documents
+d g80apps
+d g80apps/.installer
+d g80apps/.installer/guide
+d g80apps/.installer/payload
+d g80apps/.installer/stash
+d g80apps/.installer/tools
+d g80apps/.installer/tree
+d g80apps/.installer/tree/launcher
+d g80apps/.installer/tree/launcher/assets
+d g80apps/q20
+d g80apps/q20/bin
+d g80apps/q20/data
+f .lge.upgrade.xml 64a7029ddf984afaa6de46f9a22170537982e9493674e76a9cfc9c7715e8142f -
+f 2017_G80_9_2_in_touch_USA.ver af3a1ae6af52a31f261b9911ef32446ef47312e4191e40e3b8604952f0fc0710 -
+f AppUpgrade e0f7790a22f38309ba93f9bad9be3361681db683c2367519c42743dc6b0f8442 x
+f g80apps/.installer/STATE 9afb3793b25617009960dcddd828ce7922ec217c1960b3ec0f43676564a79aa3 -
+f g80apps/.installer/guide/guide.py aeee6e6a66bef1dba7f711e2dbda114f0ccf97edce21581169f29adc5bbabd17 -
+f g80apps/.installer/guide/x15_ask.py d13e881e48bd9e1ad183fc305e313139bb4609c1a44f6fe654010d5363b22a30 -
+f g80apps/.installer/guide/x15_common.py d13e881e48bd9e1ad183fc305e313139bb4609c1a44f6fe654010d5363b22a30 -
+f g80apps/.installer/guide/x15_guide.py d13e881e48bd9e1ad183fc305e313139bb4609c1a44f6fe654010d5363b22a30 -
+f g80apps/.installer/guide/x15_osd.py d13e881e48bd9e1ad183fc305e313139bb4609c1a44f6fe654010d5363b22a30 -
+f g80apps/.installer/launcher.list e85436ca6f992dfe83c35c1cdfef9dfee616afada1b5cd185644e7bbc0c51cf0 -
+f g80apps/.installer/manifest ead442ab8365172d5a97fc53c5793447a9e3284f49c35aa587e8c90f0fa2bab1 -
+f g80apps/.installer/payload/AppXMData 774d412a5452620067501b6db81f196b8cbc96877767bb5bced5da286dd9cea1 x
+f g80apps/.installer/payload/ico_home_180_sxmdata_f.png 228c164b52b89b7661f16a31446a962c8f365f3df207c00dc4bdc790c1eadc7b -
+f g80apps/.installer/payload/ico_home_180_sxmdata_n.png 41d5c7c1901f58188ad9854347d2e57ba3673a6d7aca03ad0a3cabef6a0a5a8d -
+f g80apps/.installer/payload/ico_home_180_sxmdata_p.png 4eca98db43f80fbdd4ee58973547fa6f3cb1623dea4023c2e489fa6833a07da0 -
+f g80apps/.installer/tools/qm_patch.py a508e1ed32fc6568572a98f042ef0fba790e4a3843f643d6d731739223f87e8c -
+f g80apps/.installer/tree/launcher/VERSION acb57a7135b2d7d6e665f67f056e21353023b93835f54def1ae523bf76f1bfb3 -
+f g80apps/.installer/tree/launcher/assets/font.ttf 6895258194aaed459a5b650d3ca61e9c783b1da98c70142c72e5624e1d6ad607 -
+f g80apps/.installer/tree/launcher/g80launcher 799cc3c032f4d654ec20a60fcdd5e9f173a383349b1fcdbd1b7ee77d1f2bfbf3 x
+f g80apps/q20/app.json 7a5216741916ab51efdf6647a65d85bbb919e65bc17bec57bbbfa2480246df89 -
+f g80apps/q20/bin/q20 cdee95c5a2fd416b2dc4bcfe50a9f3fcec036fccf59fee7758e68e1bbeb8e19b x
+f g80apps/q20/data/icon.png e076a300acc203a436071603570de6939828a6c7693fb1d51e854b2744e50bf3 -

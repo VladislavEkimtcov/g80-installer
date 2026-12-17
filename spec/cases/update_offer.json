@@ -1,0 +1,181 @@
+{
+  "generated": "tools/parity.py --export from g80installer.flow.update_lines",
+  "done_text": {
+    "armed": "done_update_needed",
+    "other": "done_no_update",
+    "rule": "after a run: the card's STATE says armed -> done_update_needed, else done_no_update"
+  },
+  "cases": [
+    {
+      "name": "fresh card, car never set up",
+      "card_state": "none",
+      "action": "none",
+      "armed_launcher": null,
+      "car_launcher": null,
+      "car_status": null,
+      "core": "1.5.0",
+      "apps": [
+        {
+          "id": "carplay",
+          "name": "CarPlay",
+          "offered": "1.2.0",
+          "installed": null,
+          "allowed": true
+        }
+      ],
+      "expect": []
+    },
+    {
+      "name": "car reports an older system",
+      "card_state": "disarmed",
+      "action": "none",
+      "armed_launcher": null,
+      "car_launcher": "1.4.0",
+      "car_status": "installed",
+      "core": "1.5.0",
+      "apps": [],
+      "expect": [
+        "G80 Apps system: 1.4.0 → 1.5.0"
+      ]
+    },
+    {
+      "name": "car up to date",
+      "card_state": "disarmed",
+      "action": "none",
+      "armed_launcher": null,
+      "car_launcher": "1.5.0",
+      "car_status": "installed",
+      "core": "1.5.0",
+      "apps": [],
+      "expect": []
+    },
+    {
+      "name": "car newer than the source",
+      "card_state": "disarmed",
+      "action": "none",
+      "armed_launcher": null,
+      "car_launcher": "1.6.0",
+      "car_status": "installed",
+      "core": "1.5.0",
+      "apps": [],
+      "expect": []
+    },
+    {
+      "name": "no report, card armed with an older system",
+      "card_state": "armed",
+      "action": "install",
+      "armed_launcher": "1.4.0",
+      "car_launcher": null,
+      "car_status": null,
+      "core": "1.5.0",
+      "apps": [],
+      "expect": [
+        "G80 Apps system: 1.4.0 → 1.5.0"
+      ]
+    },
+    {
+      "name": "card already carries the newest system",
+      "card_state": "armed",
+      "action": "install",
+      "armed_launcher": "1.5.0",
+      "car_launcher": "1.4.0",
+      "car_status": "installed",
+      "core": "1.5.0",
+      "apps": [],
+      "expect": []
+    },
+    {
+      "name": "card armed for restore",
+      "card_state": "armed",
+      "action": "restore",
+      "armed_launcher": "1.4.0",
+      "car_launcher": null,
+      "car_status": null,
+      "core": "1.5.0",
+      "apps": [],
+      "expect": []
+    },
+    {
+      "name": "no core in the sources",
+      "card_state": "disarmed",
+      "action": "none",
+      "armed_launcher": null,
+      "car_launcher": "1.4.0",
+      "car_status": "installed",
+      "core": null,
+      "apps": [],
+      "expect": []
+    },
+    {
+      "name": "apps: older, same, newer, unknown, not allowed",
+      "card_state": "disarmed",
+      "action": "none",
+      "armed_launcher": null,
+      "car_launcher": "1.5.0",
+      "car_status": "installed",
+      "core": "1.5.0",
+      "apps": [
+        {
+          "id": "carplay",
+          "name": "CarPlay",
+          "offered": "1.2.0",
+          "installed": "1.1.0",
+          "allowed": true
+        },
+        {
+          "id": "q20",
+          "name": "Twenty Questions",
+          "offered": "1.1.0",
+          "installed": "1.1.0",
+          "allowed": true
+        },
+        {
+          "id": "durak",
+          "name": "Durak",
+          "offered": "1.0.0",
+          "installed": "1.0.1",
+          "allowed": true
+        },
+        {
+          "id": "broadsheet",
+          "name": "Broadsheet",
+          "offered": "1.0.0",
+          "installed": null,
+          "allowed": true
+        },
+        {
+          "id": "old",
+          "name": "Old",
+          "offered": "2.0.0",
+          "installed": "1.0.0",
+          "allowed": false
+        }
+      ],
+      "expect": [
+        "CarPlay: 1.1.0 → 1.2.0"
+      ]
+    },
+    {
+      "name": "patch numbers compare as numbers",
+      "card_state": "disarmed",
+      "action": "none",
+      "armed_launcher": null,
+      "car_launcher": "1.9.0",
+      "car_status": "installed",
+      "core": "1.10.0",
+      "apps": [
+        {
+          "id": "carplay",
+          "name": "CarPlay",
+          "offered": "1.10.0",
+          "installed": "1.9.9",
+          "allowed": true
+        }
+      ],
+      "expect": [
+        "G80 Apps system: 1.9.0 → 1.10.0",
+        "CarPlay: 1.9.9 → 1.10.0"
+      ]
+    }
+  ]
+}

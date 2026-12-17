@@ -15,22 +15,29 @@ You only need to allow it once. Follow the steps for your computer below.
 
    [screenshot: DMG window showing G80 Apps dragged onto Applications]
 
-3. Open your **Applications** folder and double-click **G80 Apps** once (macOS will block it).
-4. Click **Done** (or **OK**) on the warning popup.
+3. Open your **Applications** folder and double-click **G80 Apps** once. macOS blocks it and says
+   **"G80 Apps" Not Opened**.
+4. Click **Done**. (Not **Move to Trash**.)
 
-   [screenshot: macOS warning popup saying G80 Apps was not opened]
+   <img src="screens/cant-open/mac_1_not_opened.png" alt="&quot;G80 Apps&quot; Not Opened, with Done and Move to Trash" width="320">
 
 5. Open **System Settings** (from the Apple menu in the top-left corner).
 6. Click **Privacy & Security** in the left sidebar.
 7. Scroll down to the **Security** section.
-8. Click **Open Anyway** next to the message saying **G80 Apps** was blocked.
+8. Next to **"G80 Apps" was blocked to protect your Mac**, click **Open Anyway**.
 
-   [screenshot: System Settings Privacy & Security showing the Open Anyway button]
+   <img src="screens/cant-open/mac_2_open_anyway.png" alt="Privacy &amp; Security: &quot;G80 Apps&quot; was blocked, Open Anyway" width="560">
 
-9. Enter your Mac password (or use Touch ID) to confirm.
-10. Click **Open Anyway** again if prompted.
+9. A box asks **Open "G80 Apps"?** Click **Open Anyway**: the middle button. The blue button is
+   **Move to Trash**; do not click that one.
 
-After this, **G80 Apps** opens normally from **Applications**.
+   <img src="screens/cant-open/mac_3_open_dialog.png" alt="Open &quot;G80 Apps&quot;? with Move to Trash, Open Anyway and Done" width="320">
+
+10. Enter your Mac password (or use Touch ID) if it asks.
+
+After this, **G80 Apps** opens normally from **Applications**. It also keeps itself up to date: when a new
+version is out it downloads it quietly, the bottom corner of its window says **Updating on restart**, and the
+next time you open it you have the new version, with no warning to go through again.
 
 ---
 

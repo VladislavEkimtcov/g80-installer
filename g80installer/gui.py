@@ -10,6 +10,7 @@ from .flow import Flow, format_bytes, list_fake_drives, make_fake_eject
 from .texts import t
 
 
+# feature: ui.screens, ui.big_type
 class G80App:
     """Single-window ttk UI driving a headless Flow instance."""
 
@@ -107,6 +108,7 @@ class G80App:
             if str(self._primary_button.cget("state")) != "disabled":
                 self._primary_button.invoke()
 
+    # feature: flow.busy_close
     def _on_close(self) -> None:
         if self.flow.is_busy():
             messagebox.showwarning(t("app_title"), t("prep_busy_close"), parent=self.root)
@@ -426,7 +428,7 @@ class G80App:
         self._build_bottom_bar_order(
             back_cmd=self.flow.back,
             back_text=t("btn_back"),
-            primary_text=t("btn_continue"),
+            primary_text=summary.get("primary_text") or t("btn_continue"),
             primary_cmd=lambda: self.flow.start_install(background=True),
             primary_enabled=bool(summary.get("can_continue")),
             extra_left=None,
@@ -441,6 +443,13 @@ class G80App:
         for note in summary.get("notes", []):
             self._add_label(body, note, style="BodyBold.TLabel", pady=(0, 10))
 
+        updates = summary.get("updates") or []
+        if updates:
+            self._add_label(body, t("card_updates_heading"), style="Heading.TLabel", pady=(4, 6))
+            for line in updates:
+                self._add_label(body, line, style="BodyBold.TLabel", pady=(0, 4), padx=(20, 0))
+            self._add_label(body, t("card_updates_nudge"), style="Body.TLabel", pady=(4, 12))
+
         self._add_label(body, t("card_apps_heading"), style="Heading.TLabel", pady=(8, 8))
 
         self._app_vars.clear()
@@ -448,12 +457,21 @@ class G80App:
             checked = opt.id in self.flow.selected_app_ids
             var = tk.BooleanVar(value=checked)
             self._app_vars[opt.id] = var
-            row_txt = t(
-                "card_app_row",
-                name=opt.name,
-                version=opt.version,
-                size=format_bytes(opt.size_bytes),
-            )
+            if opt.is_update:
+                row_txt = t(
+                    "card_app_row_update",
+                    name=opt.name,
+                    old=opt.installed_version,
+                    version=opt.version,
+                    size=format_bytes(opt.size_bytes),
+                )
+            else:
+                row_txt = t(
+                    "card_app_row",
+                    name=opt.name,
+                    version=opt.version,
+                    size=format_bytes(opt.size_bytes),
+                )
             cb = ttk.Checkbutton(
                 body,
                 text=row_txt,
@@ -570,6 +588,7 @@ class G80App:
         if chosen:
             self._backup_dir_var.set(chosen)
 
+    # feature: sources.screen
     def _render_sources(self) -> None:
         self._build_bottom_bar_order(
             back_cmd=self.flow.back,
@@ -693,6 +712,7 @@ class G80App:
             body, self.flow.progress_text, style="BodyBold.TLabel", pady=(0, 12)
         )
 
+    # feature: flow.done
     def _render_done(self) -> None:
         self._build_bottom_bar_order(
             back_cmd=self.flow.start_over,
@@ -712,7 +732,7 @@ class G80App:
             if rep.arm_action == "restore":
                 self._add_label(body, t("done_removed_line"), style="Body.TLabel", pady=(0, 12))
             elif rep.apps:
-                name_map = {o.id: o.name for o in self.flow.app_options}
+                name_map = self.flow._app_names()
                 pretty = ", ".join(name_map.get(aid, aid) for aid in rep.apps)
                 self._add_label(
                     body, t("done_apps_line", apps=pretty), style="Body.TLabel", pady=(0, 12)
@@ -769,6 +789,7 @@ class G80App:
             self._report_status_var.set(t("report_save_failed"))
 
 
+# feature: dev.fake_drives
 def run_gui(
     *,
     fake_drives_dir: Optional[Union[str, Path]] = None,
