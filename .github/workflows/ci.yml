@@ -44,7 +44,7 @@ jobs:
           G80_PLATFORM: ${{ github.workspace }}/g80-platform
         run: python -m unittest discover -s tests -v
 
-      - name: Native Windows installer tests (in-box .NET Framework 4.8 csc, C# 5)
+      - name: Native Windows app (in-box .NET Framework 4.8 csc, C# 5) and its tests against spec/
         if: runner.os == 'Windows'
         shell: cmd
         env:

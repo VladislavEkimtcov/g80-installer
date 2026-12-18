@@ -2,12 +2,14 @@
 # Installer dry run (split plan T3.4): the desktop installer prepares a copy of the real OEM map card, then
 # the emulator runs it the owner's way.
 #
-#   tools/emulator_dryrun.sh [--keep] [--native]
+#   tools/emulator_dryrun.sh [--keep] [--native | --native-windows] [--packages <dir>]
 #
 # --packages <dir>: skip step 1 and use the .g80pkg files in <dir> (for example the GitHub Release assets),
 #   so what is about to be listed in a source is what the emulator runs. The apps checked are the ones there.
 # --native: step 3 runs the native macOS port's Flow (mac/, built by mac/build.sh) instead of the Python
 # reference's, so the card the car sees was written by the Mac app's own code.
+# --native-windows: the same with the Windows port's Flow (windows/src, the C# 5 code the in-box compiler builds),
+# run here on .NET 8 through windows/dev/tests (needs the dotnet SDK on this Mac).
 #
 # 1. Packages built only from the new repos: the platform (./build.sh, g80card pack-core) and the four app
 #    repos beside it (package.sh), put in a local source signed with the platform's TEST key.
@@ -30,7 +32,8 @@ export G80_INSTANCE=${G80_INSTANCE:-1}
 [ "$G80_INSTANCE" = 3 ] && { echo "instance 3 belongs to another agent" >&2; exit 2; }
 KEEP=""; NATIVE=""; PKGS=""
 while [ $# -gt 0 ]; do
-    case "$1" in --keep) KEEP=--keep ;; --native) NATIVE=1 ;; --packages) PKGS=$(cd "$2" && pwd); shift ;; esac
+    case "$1" in --keep) KEEP=--keep ;; --native) NATIVE=mac ;; --native-windows) NATIVE=windows ;;
+                 --packages) PKGS=$(cd "$2" && pwd); shift ;; esac
     shift
 done
 OEM=${G80_OEM_STOCK:-$HOME/Downloads/NaU/magic_sd/g80mod/oem_stock}
@@ -134,11 +137,16 @@ sys.exit(1 if fails else 0)
 PY
 ) 2>&1 | tee "$EV/installer.txt"
 [ "${PIPESTATUS[0]}" = 0 ] || { echo "installer part FAILED"; exit 1; }
-if [ -n "$NATIVE" ]; then
+if [ "$NATIVE" = mac ]; then
     echo "== the native macOS port, welcome to done"
     t=$here/build/mac/g80mac-tests
     [ -x "$t" ] || { echo "no $t: run mac/build.sh first"; exit 1; }
     "$t" flow-dryrun "$src" "$drives" "$cfg" --repo "$here" --apps "$APPS" 2>&1 | tee "$EV/installer_native.txt"
+    [ "${PIPESTATUS[0]}" = 0 ] || { echo "native installer part FAILED"; exit 1; }
+elif [ "$NATIVE" = windows ]; then
+    echo "== the native Windows port (its C# code on .NET 8), welcome to done"
+    dotnet build "$here/windows/dev/tests" -nologo -v q > "$EV/build_windows_tests.txt" 2>&1 || { echo "windows/dev/tests build failed"; tail -20 "$EV/build_windows_tests.txt"; exit 1; }
+    dotnet "$here/windows/dev/tests/bin/Debug/net8.0/g80tests.dll" flow-dryrun "$src" "$drives" "$cfg" --repo "$here" --apps "$APPS" 2>&1 | tee "$EV/installer_native.txt"
     [ "${PIPESTATUS[0]}" = 0 ] || { echo "native installer part FAILED"; exit 1; }
 fi
 

@@ -1,0 +1,22 @@
+<!-- Developer convenience off Windows (macOS, Linux): the core and its tests on .NET 8 with the C# 5 rules.
+     The shipped build is windows\build.cmd with the in-box csc; this only lets a Mac run the same tests.
+     Build: dotnet build windows/dev/tests, then run bin/Debug/net8.0/g80tests with the repo option (see
+     windows/README.md).  -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LangVersion>5</LangVersion>
+    <AssemblyName>g80tests</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <NoWarn>SYSLIB0014;CA1416</NoWarn>
+    <Root>$(MSBuildThisFileDirectory)../../../</Root>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Root)windows/src/Crypto/*.cs;$(Root)windows/src/Core/*.cs;$(Root)windows/tests/*.cs" />
+    <EmbeddedResource Include="$(Root)spec/texts.json" LogicalName="texts.json" />
+    <EmbeddedResource Include="$(Root)g80installer/keys/default.pub" LogicalName="default.pub" />
+  </ItemGroup>
+</Project>

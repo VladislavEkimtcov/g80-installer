@@ -7,7 +7,7 @@ Desktop installer for macOS and Windows that prepares a Genesis G80 (2017–2020
 | | For | What it is |
 |---|---|---|
 | **macOS app** ([`mac/`](mac/README.md)) | **people** | native Swift/AppKit app, nothing else to install, updates itself from GitHub Releases. **Ready.** |
-| **Windows app** ([`windows/`](windows/README.md)) | **people** | native C#/WPF `.exe` on the .NET Framework 4.8 that Windows ships. In progress (crypto done); until it is ready the Windows download is the packaged Python app. |
+| **Windows app** ([`windows/`](windows/README.md)) | **people** | native C#/WPF `.exe` on the .NET Framework 4.8 that Windows ships. Runs on Windows (tested on Windows 10 IoT LTSC); until the release workflow ships it, the Windows download is the packaged Python app. |
 | **Python reference** (`g80installer/`, this README's CLI and GUI sections) | **agents** | the oracle and test bed: CLI, fake drives, the emulator dry run. Not what owners download. |
 
 The three share no code. They stay in lockstep through [`PARITY.md`](PARITY.md) (one row per feature, tagged in

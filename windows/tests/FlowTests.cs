@@ -1,0 +1,289 @@
+// The screens, headless: the same paths the reference's tests/test_flow.py and the Mac port's TestFlow.swift walk.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+
+namespace G80Apps.Tests
+{
+    static class FlowTests
+    {
+        sealed class Rig
+        {
+            public Flow Flow;
+            public List<string> Ejected = new List<string>();
+            public string Card;
+        }
+
+        static Rig Make(TestEnv env, string name, string drive, string cardFrom, string source)
+        {
+            string work = env.Scratch("flow_" + name);
+            string drives = FS.Join(work, "drives");
+            FS.Mkdirs(drives);
+            Rig r = new Rig();
+            r.Card = FS.Join(drives, drive);
+            TestUtil.CopyTree(cardFrom ?? "", r.Card);
+            r.Flow = new Flow(FS.Join(work, "cfg"), delegate { return Drives.ListFake(drives); }, delegate (string m) { r.Ejected.Add(m); },
+                              source ?? FS.Join(env.Spec, "vectors", "source"), delegate { return "2026-12-17"; });
+            return r;
+        }
+
+        static List<string> Ids(List<AppOption> o)
+        {
+            List<string> l = new List<string>();
+            foreach (AppOption x in o) l.Add(x.Id);
+            return l;
+        }
+
+        static List<string> SortedSel(Flow f) { return Py.Sorted(f.SelectedAppIds); }
+
+        static AppOption Opt(Flow f, string id) { return f.AppOptions.Find(delegate (AppOption o) { return o.Id == id; }); }
+
+        static string T_(string key, params string[] a) { return Texts.T(key, a); }
+
+        public static void Run(T t, TestEnv env)
+        {
+            string mapCard = FS.Join(env.Spec, "vectors", "card", "map_first_arm", "before");
+
+            t.Section("flow: map card, welcome to done");
+            Rig r = Make(env, "map", "GENESIS_SD", mapCard, null);
+            Flow flow = r.Flow;
+            string card = r.Card;
+            t.True(flow.State == FlowState.Welcome, "starts on the welcome screen");
+            flow.NextFromWelcome(true, false);
+            t.Ok(flow.State == FlowState.Card, "the one drive is picked by itself", flow.State + " " + flow.ErrorMessage);
+            CardSummary s = flow.GetCardSummary();
+            t.Eq(s.Title, T_("card_title_map"), "called a map card");
+            t.Eq(s.SwLine, T_("card_sw_line", "sw", "DH.USA.SOP.10.031"), "software version from the card's own XML");
+            t.Eq(s.CarLine, T_("card_car_none"), "car not set up yet");
+            t.Eq(Ids(flow.AppOptions), new List<string> { "carplay", "q20" }, "CarPlay first");
+            t.Eq(SortedSel(flow), new List<string> { "carplay" }, "CarPlay ticked by default");
+            t.True(s.CanContinue && s.BlockerText == null, "Continue enabled");
+            t.True(s.CanRemove, "Remove Apps offered (a core is in the source)");
+            flow.ToggleApp("q20", true);
+            t.Eq(flow.Plan.ArmAction, "install", "the plan arms the card (car not set up)");
+            t.True(flow.StartInstall(false), "Install starts");
+            t.Ok(flow.State == FlowState.Done, "done screen", flow.ErrorMessage);
+            t.Eq(flow.DoneMessage, T_("done_update_needed"), "done: the car needs the update");
+            t.Eq(r.Ejected, new List<string> { card }, "ejected once, after the checks");
+            t.Eq(flow.ApplyReport != null ? flow.ApplyReport.Apps : null, new List<string> { "carplay", "q20" }, "the card holds both apps");
+            t.Ok(flow.ApplyReport != null && flow.ApplyReport.VerifiedFiles > 20, "every written file re-read", flow.ApplyReport == null ? "" : "" + flow.ApplyReport.VerifiedFiles);
+            t.Eq(Card.State(card).State, "armed", "card armed");
+            t.True(FS.IsFile(FS.Join(card, "Documents", "keep", "save.txt")), "Documents/ untouched");
+            t.True(FS.ListDir(card).TrueForAll(delegate (string n) { return !n.StartsWith("._"); }), "no ._ files");
+
+            t.Section("flow: the same card again (already armed with this core)");
+            flow.StartOver();
+            flow.NextFromWelcome(true, false);
+            t.True(flow.State == FlowState.Card, "card screen");
+            t.Eq(SortedSel(flow), new List<string> { "carplay", "q20" }, "apps on the card are ticked");
+            t.Eq(flow.Plan.ArmAction, null, "not armed again");
+            flow.ToggleApp("q20", false);
+            t.True(flow.StartInstall(false), "Install starts");
+            t.True(flow.State == FlowState.Done, "done");
+            t.Eq(flow.ApplyReport.ArmAction, null, "not armed again");
+            t.Eq(Card.State(card).State, "armed", "the card is still armed from the first run");
+            t.Eq(flow.DoneMessage, T_("done_update_needed"), "done: the car will still offer the update");
+            t.Eq(Card.State(card).Apps, new List<string> { "carplay" }, "q20 removed, CarPlay kept");
+
+            t.Section("flow: installed versions and the update offer");
+            string recPath = FS.Join(card, "g80apps", "carplay", ".package.json");
+            Dictionary<string, object> rec = TestUtil.LoadJson(recPath);
+            t.Eq(Json.Str(rec, "version"), "1.2.0", "the card records CarPlay 1.2.0");
+            // the car ran the update (the card's own root files back, STATE disarmed) and reports an older system;
+            // the card holds an older CarPlay
+            string inst = FS.Join(card, "g80apps", ".installer");
+            foreach (string f in FS.ListDir(FS.Join(inst, "stash"))) FS.WritePlain(FS.Join(card, f), File.ReadAllBytes(FS.Join(inst, "stash", f)));
+            string stp = FS.Join(inst, "STATE");
+            FS.WriteText(stp, FS.ReadTextReplacing(stp).Replace("state armed", "state disarmed"));
+            rec["version"] = "1.1.0";
+            FS.WriteText(recPath, Json.DumpsPython(rec));
+            string rd = FS.Join(card, "g80probe", "install_20261214_100000_1");
+            FS.WriteText(FS.Join(rd, "RESULT_CODE"), "installed\n");
+            FS.WriteText(FS.Join(rd, "REPORT.txt"), "this card installs shell 1.0.2, launcher 1.4.0\n");
+            flow.StartOver();
+            flow.NextFromWelcome(true, false);
+            s = flow.GetCardSummary();
+            t.Eq(s.Updates, new List<string> {
+                T_("card_update_line", "name", T_("card_update_system_name"), "old", "1.4.0", "new", "1.5.0"),
+                T_("card_update_line", "name", "CarPlay", "old", "1.1.0", "new", "1.2.0") }, "updates offered: system and CarPlay");
+            t.Eq(s.PrimaryText, T_("btn_update_card"), "the main button says Update this card");
+            t.True(Opt(flow, "carplay") != null && Opt(flow, "carplay").IsUpdate, "CarPlay's row is an update");
+            t.Eq(flow.Plan.ArmAction, "install", "the system update arms the card");
+            t.True(flow.StartInstall(false), "Update starts");
+            t.Eq(flow.DoneMessage, T_("done_update_needed"), "done: the car needs the update");
+            flow.StartOver();
+            flow.NextFromWelcome(true, false);
+            s = flow.GetCardSummary();
+            t.Eq(s.Updates, new List<string>(), "after the update: the card carries the newest, nothing more to offer");
+            t.Eq(s.PrimaryText, T_("btn_continue"), "and the button says Continue again");
+
+            t.Section("flow: Remove Apps from my car");
+            flow.StartOver();
+            flow.NextFromWelcome(true, false);
+            t.True(flow.StartRemove(false), "Remove starts");
+            t.Ok(flow.State == FlowState.Done, "done", flow.ErrorMessage);
+            t.Eq(flow.ApplyReport.ArmAction, "restore", "armed for restore");
+            t.Eq(flow.ApplyReport.Apps, new List<string> { "carplay" }, "apps kept on the card");
+            t.True(FS.ReadTextReplacing(FS.Join(card, "g80apps", ".installer", "STATE")).Contains("action restore"), "STATE says restore");
+            t.Eq(Recognize.InstalledVersion(FS.Join(card, "g80apps", "carplay")), "1.2.0", "Remove keeps the recorded version");
+
+            t.Section("flow: backup and report");
+            flow.StartOver();
+            flow.NextFromWelcome(true, false);
+            flow.OpenBackup();
+            t.True(flow.State == FlowState.Backup, "backup screen");
+            t.False(flow.StartBackup(FS.Join(card, "inside", "deeper"), false), "a folder inside the card is refused");
+            t.Eq(flow.BackupError, T_("backup_err_inside_card"), "with the plain reason");
+            string bdir = FS.Join(env.Scratch("backup_out"), "G80 card backup");
+            t.True(flow.StartBackup(bdir, false), "backup starts");
+            t.Ok(flow.BackupDone && flow.BackupCount > 20, "backup done", flow.BackupCount + " files, " + flow.BackupError);
+            t.Eq(CoreTests.Manifest(bdir), CoreTests.Manifest(card), "the backup is the card");
+            string rep = FS.Join(env.Scratch("report"), "r.zip");
+            try
+            {
+                flow.SaveReport(rep);
+                ZipReader rz = new ZipReader(rep);
+                t.True(rz.Entry("installer_log/installer.log") != null, "report has the installer log");
+                t.True(rz.Entry("g80probe/install_20261214_100000_1/REPORT.txt") != null, "and the car's report folder");
+            }
+            catch (Exception e)
+            {
+                t.Ok(false, "report saved", e.Message);
+            }
+            flow.Back();
+
+            t.Section("flow: blank USB stick");
+            r = Make(env, "usb", "USB_STICK", null, null);
+            flow = r.Flow;
+            card = r.Card;
+            flow.NextFromWelcome(true, false);
+            s = flow.GetCardSummary();
+            t.Eq(s.Title, T_("card_title_blank"), "called a USB stick or blank card");
+            t.True(s.Notes.Contains(T_("card_usb_note")), "the USB note is shown");
+            AppOption cp = Opt(flow, "carplay");
+            t.True(cp != null && !cp.Allowed && cp.Reason == T_("card_app_reason_usb"), "CarPlay greyed: needs the map card");
+            t.True(flow.SelectedAppIds.Count == 0, "nothing ticked");
+            t.Eq(s.BlockerText, T_("card_select_one"), "asks to tick an app");
+            flow.ToggleApp("carplay", true);
+            t.True(flow.SelectedAppIds.Count == 0, "CarPlay cannot be ticked");
+            flow.ToggleApp("q20", true);
+            t.True(flow.StartInstall(false), "Install starts");
+            t.Ok(flow.State == FlowState.Done, "done", flow.ErrorMessage);
+            t.True(FS.IsFile(FS.Join(card, ".lge.upgrade.xml")) && FS.IsFile(FS.Join(card, Card.DefaultVerName)), "root files from the templates");
+
+            t.Section("flow: an empty source (the owner's published source before any release is listed)");
+            EmptySource(t, env, mapCard);
+
+            t.Section("flow: refusals and errors");
+            string magic = env.Scratch("magic_src");
+            TestUtil.CopyTree(mapCard, magic);
+            FS.WriteText(FS.Join(magic, "AppUpgrade.oem"), "oem");
+            r = Make(env, "magic", "MAGIC", magic, null);
+            flow = r.Flow;
+            flow.NextFromWelcome(true, false);
+            t.True(flow.State == FlowState.Error, "a magic card goes to the error screen");
+            t.Eq(flow.ErrorTitle, T_("refusal_magic_title"), "with the magic-card words");
+            flow.Back();
+            t.True(flow.State == FlowState.Insert, "Try again goes back to the card picker");
+
+            string broken = env.Scratch("broken_source");
+            TestUtil.CopyTree(FS.Join(env.Spec, "vectors", "source"), broken);
+            FS.WriteText(FS.Join(broken, "q20-1.1.0.g80pkg"), "not a zip");
+            r = Make(env, "dlfail", "USB_STICK", null, broken);
+            flow = r.Flow;
+            flow.NextFromWelcome(true, false);
+            flow.ToggleApp("q20", true);
+            flow.StartInstall(false);
+            t.True(flow.State == FlowState.Error, "a bad download stops before the card is touched");
+            t.Eq(flow.ErrorMessage, T_("err_download", "name", "Twenty Questions"), "in plain words");
+            t.False(FS.Exists(FS.Join(r.Card, "g80apps")), "the stick is unchanged");
+            t.Eq(r.Ejected.Count, 0, "not ejected");
+
+            t.Section("flow: background workers (the window's way)");
+            r = Make(env, "bg", "GENESIS_SD", mapCard, null);
+            flow = r.Flow;
+            List<string> events = new List<string>();
+            flow.OnEvent = delegate (FlowEvent e) { lock (events) events.Add(e.Kind); };
+            flow.NextFromWelcome(true, true);
+            t.True(flow.WaitIdle(30000), "the drive poll finishes");
+            t.True(flow.State == FlowState.Card, "and loads the card");
+            t.True(flow.StartInstall(true), "Install starts in the background");
+            t.True(flow.IsBusy() || flow.State == FlowState.Done, "busy while it writes (the window will not close)");
+            t.True(flow.WaitIdle(60000), "the worker finishes");
+            t.Ok(flow.State == FlowState.Done, "done", flow.ErrorMessage);
+            lock (events) t.True(events.Contains("progress") && events.Contains("state_changed"), "progress and state events reach the window");
+
+            t.Section("flow: sources (TOFU)");
+            string cfgOnly = env.Scratch("flow_sources");
+            Flow sf = new Flow(cfgOnly, delegate { return new List<Drive>(); }, delegate (string m) { }, null, delegate { return "2026-12-17"; });
+            sf.OpenSources();
+            t.Eq(sf.SourcesList.Count, 1, "only the default source");
+            t.Eq(sf.SourcesList[0].Url, "https://VladislavEkimtcov.github.io/g80-source/", "the owner's source, spelled as on GitHub");
+            sf.PreviewSource(FS.Join(env.Spec, "vectors", "source"), null, false);
+            t.Eq(sf.PendingSource != null ? sf.PendingSource.Name : null, "G80 Test Source", "the source's name shown");
+            t.Eq(sf.PendingSource != null ? sf.PendingSource.KeyId.Length : 0, 16, "with its key id");
+            t.False(sf.ConfirmAddSource(false), "not added without the trust tick");
+            t.Eq(sf.SourceError, T_("sources_need_trust"), "asks for the tick");
+            t.True(sf.ConfirmAddSource(true), "added with it");
+            t.Eq(sf.SourcesList.Count, 2, "listed");
+            string saved = FS.ReadTextReplacing(FS.Join(cfgOnly, "sources.json"));
+            t.Ok(saved.StartsWith("[\n  {\n    \"key_id\": \"") && saved.EndsWith("}\n]\n"), "sources.json in the reference's format", saved);
+            Source added = sf.SourcesList[1];
+            t.True(sf.RemoveConfiguredSource(added.Url), "removed");
+            t.Eq(sf.SourcesList.Count, 1, "gone");
+            sf.PreviewSource("https://", null, false);
+            t.Ok(sf.SourceError != null, "a bad address says so in plain words", sf.SourceError);
+        }
+
+        static void EmptySource(T t, TestEnv env, string mapCard)
+        {
+            if (env.Platform == null)
+            {
+                t.Skip("no g80-platform for the TEST key");
+                return;
+            }
+            string emptySrc = env.Scratch("empty_source");
+            FS.WriteText(FS.Join(emptySrc, "index.json"), "{\"format\": 1, \"name\": \"Empty\", \"updated\": \"2026-12-14T06:46:00Z\", \"packages\": []}\n");
+            // signed with the platform's TEST key by the reference (this port verifies, it never signs)
+            string script = FS.Join(env.Tmp, "sign_empty.py");
+            FS.WriteText(script,
+                "import sys; sys.path.insert(0, sys.argv[1] + '/g80card'); import g80card\n" +
+                "seed = bytes.fromhex([l.strip() for l in open(sys.argv[1] + '/tests/vectors/index/test.seed.hex') if l.strip() and not l.startswith('#')][0])\n" +
+                "open(sys.argv[2] + '/key.pub', 'w').write(g80card.pubkey_text(seed))\n" +
+                "open(sys.argv[2] + '/index.json.minisig', 'w').write(g80card.sign_minisig(seed, open(sys.argv[2] + '/index.json', 'rb').read()))\n");
+            string output = "";
+            int rc = -1;
+            foreach (string py in new string[] { "python3", "python" })
+            {
+                rc = TestUtil.Run(py, "\"" + script + "\" \"" + env.Platform + "\" \"" + emptySrc + "\"", out output);
+                if (rc == 0) break;
+            }
+            if (rc != 0)
+            {
+                t.Skip("signing the empty source needs Python (developer machines and CI): " + output.Trim());
+                return;
+            }
+            Rig r = Make(env, "empty", "GENESIS_SD", mapCard, null);
+            r.Flow.NextFromWelcome(true, false);
+            r.Flow.StartInstall(false);
+            string card = r.Card;
+            Flow named = new Flow(env.Scratch("empty_cfg"), delegate
+            {
+                Drive d = new Drive();
+                d.Mount = card;
+                d.Label = "GENESIS_SD";
+                d.Fs = "FAT32";
+                d.Device = "x";
+                d.KindHint = "sd";
+                return new List<Drive> { d };
+            }, delegate (string m) { }, emptySrc, delegate { return "2026-12-17"; });
+            named.NextFromWelcome(true, false);
+            CardSummary es = named.GetCardSummary();
+            t.True(named.State == FlowState.Card, "the card screen");
+            t.Eq(es.OnCardLine, Texts.T("card_on_card_apps", "apps", "CarPlay"), "apps on the card by their own names, not ids");
+            t.Eq(es.BlockerText, Texts.T("card_no_apps_available"), "says no apps came from the sources");
+            t.False(es.CanContinue, "Continue off");
+        }
+    }
+}

@@ -1,0 +1,36 @@
+<!-- Developer convenience off Windows: builds the real Windows app (.NET Framework 4.8, WPF, C# 5, warnings are
+     errors) with the dotnet SDK and the framework's reference assemblies, to check a change compiles before a
+     Windows machine sees it. The exe runs on Windows; the shipped one comes from windows\build.cmd.
+       dotnet build windows/dev/app -p:Version=0.4.0 [-p:Release=1]  -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <LangVersion>5</LangVersion>
+    <AssemblyName>G80-Apps-Windows</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <Root>$(MSBuildThisFileDirectory)../../../</Root>
+    <ApplicationManifest>$(Root)windows/Resources/app.manifest</ApplicationManifest>
+    <ApplicationIcon>$(Root)windows/Resources/G80Apps.ico</ApplicationIcon>
+    <DefineConstants Condition="'$(Release)' == '1'">$(DefineConstants);ENABLE_AUTO_UPDATE</DefineConstants>
+    <AppVersion Condition="'$(AppVersion)' == ''">0.0.0</AppVersion>
+    <VersionFile>$(MSBuildThisFileDirectory)obj/G80Version.cs</VersionFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Root)windows/src/**/*.cs" />
+    <Compile Include="$(VersionFile)" />
+    <Reference Include="System.Numerics" />
+    <Reference Include="PresentationFramework" />
+    <Reference Include="PresentationCore" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="System.Xaml" />
+    <EmbeddedResource Include="$(Root)spec/texts.json" LogicalName="texts.json" />
+    <EmbeddedResource Include="$(Root)g80installer/keys/default.pub" LogicalName="default.pub" />
+    <EmbeddedResource Include="$(Root)windows/Resources/G80Apps.ico" LogicalName="G80Apps.ico" />
+  </ItemGroup>
+  <Target Name="G80Version" BeforeTargets="CoreCompile">
+    <WriteLinesToFile File="$(VersionFile)" Overwrite="true" Lines="[assembly: System.Reflection.AssemblyVersion(&quot;$(AppVersion).0&quot;)];[assembly: System.Reflection.AssemblyFileVersion(&quot;$(AppVersion).0&quot;)];[assembly: System.Reflection.AssemblyInformationalVersion(&quot;$(AppVersion)&quot;)];[assembly: System.Reflection.AssemblyTitle(&quot;G80 Apps&quot;)];[assembly: System.Reflection.AssemblyProduct(&quot;G80 Apps&quot;)]" />
+  </Target>
+</Project>

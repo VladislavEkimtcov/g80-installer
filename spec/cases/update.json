@@ -27,5 +27,12 @@
     "new": ".G80 Apps.app.new",
     "old": ".G80 Apps.app.old",
     "pending_text": "Updating on restart (v{current} -> v{tag})"
+  },
+  "staging_windows": {
+    "asset": "G80-Apps-Windows.exe",
+    "download": "<exe>.download",
+    "new": "<exe>.new",
+    "old": "<exe>.old",
+    "pending_text": "Updating on restart (v{current} -> v{tag})"
   }
 }

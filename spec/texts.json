@@ -63,7 +63,7 @@
   "prep_step_eject": "Safely ejecting your card...",
   "prep_busy_close": "Please wait until your card finishes before closing this window.",
   "done_title": "Your card is ready",
-  "done_update_needed": "Start the car, wait 2 minutes, put the card in. Press OK on the update offer and follow the screen. No offer? Settings > General > SW Info/Update > Update.",
+  "done_update_needed": "Start the car, wait 30 seconds, put the card in. Press OK on the update offer and follow the screen. No offer? Settings > General > SW Info/Update > Update.",
   "done_no_update": "Put the card back in the car. Your apps are ready.",
   "done_apps_line": "Apps on this card: {apps}",
   "done_removed_line": "Your card is ready to bring back the original Genesis screen.",

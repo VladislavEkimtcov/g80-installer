@@ -6,7 +6,9 @@ never assume Python or any runtime is present. These native ports replace the Py
 app as the shipped installer; **each goes into GitHub Releases when it is ready.**
 
 **This doc is the task list for the agents picking up the native ports.** The Python reference is for agents;
-the ports are for people. **macOS: done** (`mac/`, 2026-12-17, see below). **Windows: steps 2+ open.**
+the ports are for people. **macOS: done** (`mac/`, 2026-12-17, see below). **Windows: built** (`windows/`,
+2026-12-17): every feature; runs on Windows 10 IoT LTSC with the in-box compiler, tests pass there, the real window
+wrote and ejected a USB stick (`windows/README.md`).
 
 ## Lockstep: PARITY.md and spec/ (read this first)
 
@@ -69,27 +71,14 @@ Target = IoT-minimal baseline (Windows 10/11 IoT Enterprise LTSC): **.NET Framew
 no Python. Ship **one self-contained `.exe`**, `asInvoker`, tens of MB. C# 5 means: no string interpolation,
 no `?.`, no `nameof`, no expression-bodied members.
 
-- **Done (step 1):** `windows/src/Crypto/` — Ed25519 verify, BLAKE2b-512, minisign parse/verify. 15 tests pass
-  with the in-box compiler (`windows/build.cmd`); CI runs them on `windows-latest`.
-- **TODO (steps 2+):**
-  1. Index parser/validator (JSON via the in-box `System.Web.Extensions` `JavaScriptSerializer` or
-     `DataContractJsonSerializer`); honour the spec-91 refusals (unknown required field, newer format →
-     "this source needs a newer installer").
-  2. Package check + card install / arm / stash / STATE / manifest in C# (mirror `g80card`), using
-     `System.IO.Compression(.FileSystem)` for `.g80pkg` (zip).
-  3. Drive detection + native eject (WMI / `DeviceIoControl`), the SD-vs-USB recognition, the version gate.
-  4. Source handling + TOFU + download with SHA-256.
-  5. WPF screens via the in-box MSBuild (legacy ToolsVersion 4.0 `.csproj`, `Microsoft.WinFx.targets`,
-     `PresentationBuildTasks`); reproduce `texts.py`/`flow.py`.
-  6. Report `.zip`; wire `docs/cant-open.md` (Windows SmartScreen "More info → Run anyway").
-  7. After the card is written, record each app at `g80apps/<id>/.package.json` (the package's own
-     `package.json` bytes), verify it with the rest, and read it back for the update offer
-     (`card.update_offer`); Remove Apps keeps the recorded version when it repacks an app.
-  8. The self-updater (`update.self`): SleepPicker's `AutoUpdater.cs` is the model (same owner, same in-box
-     toolchain): `HEAD /releases/latest`, stage `<exe>.new`, swap on exit; cases in `spec/cases/update.json`.
-  9. Tests read `spec/` (table above); tag each feature `// feature: <id>` and turn its `⏳` into `✅` in
-     `PARITY.md` in the same commit. The Mac port (`mac/Sources/Core/`) is a second, complete reading of the
-     reference when a Python detail is unclear.
+- **Done (2026-12-17):** everything in steps 1-9 of the old list: crypto, index, package check, card install /
+  arm / stash / STATE / manifest, drives and eject (`DriveInfo`, `DeviceIoControl`, Explorer's Eject verb as the
+  fallback), sources + TOFU + download, the WPF screens (built in code, no XAML: the in-box `csc` builds them
+  without MSBuild), the report, the `.package.json` records and the update offer, the self-updater (asset
+  `G80-Apps-Windows.exe`). Tests read `spec/`; all 14 card vectors match (without the executable column).
+  `windows/build.cmd` builds the exe, a 9.9.9 copy for the updater test, and the test runner; CI runs it.
+- **Open:** an SD card in a card reader on Windows (only a USB stick so far), the SmartScreen screenshots for
+  `cant-open.md`, then the release workflow ships `G80-Apps-Windows.exe` instead of the PyInstaller zip.
 - Build/test on the IoT-minimal box: `ssh user@DOORWEDGE.local` (see the lab notes; do not disturb its
   DongleSentinel). CI already builds `windows/build.cmd` on `windows-latest`.
 

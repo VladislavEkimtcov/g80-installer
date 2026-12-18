@@ -99,7 +99,7 @@ TEXTS: Dict[str, str] = {
     # Done screen
     "done_title": "Your card is ready",
     "done_update_needed": (
-        "Start the car, wait 2 minutes, put the card in. Press OK on the update offer and follow the screen. No offer? Settings > General > SW Info/Update > Update."
+        "Start the car, wait 30 seconds, put the card in. Press OK on the update offer and follow the screen. No offer? Settings > General > SW Info/Update > Update."
     ),
     "done_no_update": "Put the card back in the car. Your apps are ready.",
     "done_apps_line": "Apps on this card: {apps}",
