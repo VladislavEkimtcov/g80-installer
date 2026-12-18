@@ -635,7 +635,32 @@ final class Flow {
         emit("progress", ["fraction": progressFraction, "text": text])
     }
 
+    // feature: flow.fail_safe
+    /// Right before the first write: the card in the slot is still the one the plan was made for, and the plan
+    /// still holds (a card can be swapped, pulled or filled while the packages download).
+    private func cardStillTheSame(_ p: Plan, _ info: CardInfo, _ core: Meta?) -> Bool {
+        let now: CardInfo
+        do {
+            now = try Recognize.inspect(info.mount)
+        } catch {
+            log("card_recheck_failed mount=\(info.mount) error=\(error)")
+            return false
+        }
+        let same = now.kind == info.kind && now.medium == info.medium && now.cardState == info.cardState
+            && now.action == info.action && now.apps.sorted() == info.apps.sorted() && now.cardSwVersion == info.cardSwVersion
+        let again = Planner.make(now, p.packages, core, action: p.action)
+        if !same || !again.blockers.isEmpty || again.armAction != p.armAction {
+            log("card_changed mount=\(info.mount) same=\(same) blockers=\(again.blockers) arm=\(again.armAction ?? "None") planned_arm=\(p.armAction ?? "None")")
+            return false
+        }
+        return true
+    }
+
     private func runPrepare(_ p: Plan, _ info: CardInfo, _ core: Meta?) {
+        // feature: flow.fail_safe
+        // no idle sleep while the card is written (a laptop sleeping mid-write leaves the card half done)
+        let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Writing the card")
+        defer { ProcessInfo.processInfo.endActivity(activity) }
         let cache = FS.join(configDir, "cache")
         var pkgPaths: [String: String] = [:]
         var corePath: String?
@@ -665,6 +690,10 @@ final class Flow {
         } catch {
             log("package_check_failed error=\(error)")
             enterError(t("err_title"), mapError(error), back: .card, drive: selectedDrive, info: info)
+            return
+        }
+        if !cardStillTheSame(p, info, core) {
+            enterError(t("err_title"), t("err_drive"), back: .insert, drive: selectedDrive, info: info)
             return
         }
         let report: ApplyReport
@@ -759,6 +788,8 @@ final class Flow {
     }
 
     private func runBackup(_ card: String, _ dst: String) {
+        let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Backing up the card")
+        defer { ProcessInfo.processInfo.endActivity(activity) }
         do {
             var relDirs: [String] = []
             var files: [(String, String)] = []

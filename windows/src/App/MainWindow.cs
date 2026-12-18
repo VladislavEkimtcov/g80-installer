@@ -217,8 +217,28 @@ namespace G80Apps.App
 
         // ---- events
 
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        static extern uint SetThreadExecutionState(uint flags);
+        bool keptAwake;
+
+        // feature: flow.fail_safe
+        /// <summary>While the card is written or backed up the PC must not go to sleep (a laptop on battery
+        /// sleeping mid-write leaves the card half done); afterwards sleep is allowed again.</summary>
+        void KeepAwake(bool on)
+        {
+            if (on == keptAwake || !FS.IsWindows) return;
+            const uint ES_CONTINUOUS = 0x80000000, ES_SYSTEM_REQUIRED = 0x1;
+            try
+            {
+                SetThreadExecutionState(on ? ES_CONTINUOUS | ES_SYSTEM_REQUIRED : ES_CONTINUOUS);
+                keptAwake = on;
+            }
+            catch (Exception) { }
+        }
+
         void Handle(FlowEvent ev)
         {
+            KeepAwake(Flow.IsBusy());
             switch (ev.Kind)
             {
                 case "state_changed":

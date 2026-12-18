@@ -238,13 +238,19 @@ enum Applier {
             progress?("install", 0, 1)
             do {
                 try Card.install(mount, corePkg: corePath, arm: plan.armAction, updateDir: updateDir, appPkgs: appPkgs)
+                for (name, backup) in keptRaw {
+                    extraVerified += try copyDirPlainWithHashes(backup, FS.join(mount, "g80apps", name))
+                }
+                extraVerified += try writeInstalledRecords(mount, appPkgs)
             } catch let e as CardError {
                 throw ApplyError("g80card install failed: \(e)")
+            } catch let e as POSIXFailure {
+                // the card said no: a locked card (the switch on its side), a read-only mount, a full or worn
+                // card; the plain words for that are err_write ("check that the lock switch is off")
+                throw ApplyError("could not write to the card: \(e)")
+            } catch let e as CocoaError {
+                throw ApplyError("could not write to the card: \(e.localizedDescription)")
             }
-            for (name, backup) in keptRaw {
-                extraVerified += try copyDirPlainWithHashes(backup, FS.join(mount, "g80apps", name))
-            }
-            extraVerified += try writeInstalledRecords(mount, appPkgs)
             let removed = cleanDotUnderscore(mount)
             FS.syncAll()
             let (files, bytes) = try verifyWritten(mount, appPkgs: appPkgs, corePath: corePath, arm: plan.armAction,

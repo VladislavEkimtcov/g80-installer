@@ -202,8 +202,20 @@ namespace G80Apps
             FlowEvent e = new FlowEvent();
             e.Kind = kind;
             for (int i = 0; i + 1 < kv.Length; i += 2) e.Data[(string)kv[i]] = kv[i + 1];
-            h(e);
+            try
+            {
+                h(e);
+            }
+            catch (Exception ex)
+            {
+                // feature: flow.fail_safe
+                // the window failing to show something must never stop a card half way through being written
+                Log("event_handler_failed kind=" + kind + " error=" + ex);
+            }
         }
+
+        /// <summary>Tests only: runs right before the card is checked again and written.</summary>
+        internal ThreadStart BeforeWriteForTests { get; set; }
 
         void Run(bool background, ThreadStart fn)
         {
@@ -215,7 +227,7 @@ namespace G80Apps
             lock (gate) runningWorkers++;
             ThreadPool.QueueUserWorkItem(delegate
             {
-                try { fn(); }
+                try { Guarded(fn); }
                 finally
                 {
                     lock (gate)
@@ -225,6 +237,58 @@ namespace G80Apps
                     }
                 }
             });
+        }
+
+        // feature: flow.fail_safe
+        /// <summary>A background step that fails in a way nobody planned for ends on the error screen, logged:
+        /// never stuck on "Preparing" (a busy screen the window will not close over), never a dead worker taking
+        /// the program down with it.</summary>
+        void Guarded(ThreadStart fn)
+        {
+            try
+            {
+                fn();
+            }
+            catch (Exception e)
+            {
+                Log("unexpected_error state=" + State + " error=" + e);
+                FlowState back;
+                lock (gate)
+                {
+                    BackupInProgress = false;
+                    polling = false;
+                    back = CardInfo != null ? FlowState.Card : FlowState.Insert;
+                }
+                EnterError(T("err_title"), T("err_generic"), back, SelectedDrive, CardInfo);
+            }
+        }
+
+        /// <summary>Right before the first write: the card in the slot is still the one the plan was made for, and
+        /// the plan still holds (a card can be swapped, pulled or filled while the packages download).</summary>
+        bool CardStillTheSame(Job job)
+        {
+            CardInfo now;
+            try
+            {
+                now = Recognize.Inspect(job.Info.Mount);
+            }
+            catch (Exception e)
+            {
+                Log("card_recheck_failed mount=" + job.Info.Mount + " error=" + e.Message);
+                return false;
+            }
+            CardInfo was = job.Info;
+            bool same = now.Kind == was.Kind && now.Medium == was.Medium && now.CardState == was.CardState &&
+                        now.Action == was.Action && string.Join(",", Py.Sorted(now.Apps)) == string.Join(",", Py.Sorted(was.Apps)) &&
+                        now.CardSwVersion == was.CardSwVersion;
+            Plan again = Planner.Make(now, job.Plan.Packages, job.Core, job.Plan.Action);
+            if (!same || again.Blockers.Count > 0 || again.ArmAction != job.Plan.ArmAction)
+            {
+                Log("card_changed mount=" + was.Mount + " same=" + same + " blockers=" + string.Join("; ", again.Blockers) +
+                    " arm=" + (again.ArmAction ?? "None") + " planned_arm=" + (job.Plan.ArmAction ?? "None"));
+                return false;
+            }
+            return true;
         }
 
         /// <summary>Tests: wait for the running workers.</summary>
@@ -852,6 +916,13 @@ namespace G80Apps
             {
                 Log("package_check_failed error=" + ex.Message);
                 EnterError(T("err_title"), MapError(ex, ""), FlowState.Card, SelectedDrive, info);
+                return;
+            }
+            if (BeforeWriteForTests != null) BeforeWriteForTests();
+            // feature: flow.fail_safe
+            if (!CardStillTheSame(job))
+            {
+                EnterError(T("err_title"), T("err_drive"), FlowState.Insert, SelectedDrive, info);
                 return;
             }
             ApplyReport report;

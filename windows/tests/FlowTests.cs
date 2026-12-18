@@ -200,6 +200,65 @@ namespace G80Apps.Tests
             t.False(FS.Exists(FS.Join(r.Card, "g80apps")), "the stick is unchanged");
             t.Eq(r.Ejected.Count, 0, "not ejected");
 
+            // The system refusing a write (a locked card says "The media is write protected") reaches the
+            // person as err_write, which names the lock switch, not as "something unexpected". Stand-in: a file
+            // where the card's Documents folder goes, so creating the folder fails inside the system call.
+            string blockedSrc = env.Scratch("blocked_src");
+            TestUtil.CopyTree(mapCard, blockedSrc);
+            FS.Remove(FS.Join(blockedSrc, "Documents"));
+            FS.WriteText(FS.Join(blockedSrc, "Documents"), "not a folder");
+            r = Make(env, "blocked", "GENESIS_SD", blockedSrc, null);
+            flow = r.Flow;
+            flow.NextFromWelcome(true, false);
+            flow.StartInstall(false);
+            t.True(flow.State == FlowState.Error, "a write the system refuses goes to the error screen");
+            t.Eq(flow.ErrorMessage, T_("err_write"), "with the lock-switch words (err_write)");
+            t.True(T_("err_write").Contains("lock switch"), "err_write names the lock switch");
+            t.Eq(r.Ejected.Count, 0, "not ejected");
+
+            // feature: flow.fail_safe
+            // While the person reads the card screen another card goes into the slot (here: a magic card):
+            // nothing is written to it, and Try again goes back to picking the card.
+            r = Make(env, "swap", "GENESIS_SD", mapCard, null);
+            flow = r.Flow;
+            flow.NextFromWelcome(true, false);
+            FS.WriteText(FS.Join(r.Card, "AppUpgrade.oem"), "oem");
+            t.True(flow.StartInstall(false), "Install starts on the swapped card");
+            t.True(flow.State == FlowState.Error, "the swap is noticed before the first write");
+            t.Eq(flow.ErrorMessage, T_("err_drive"), "asks to put the card in again (err_drive)");
+            t.False(FS.Exists(FS.Join(r.Card, "g80apps")), "nothing written to the other card");
+            t.Eq(r.Ejected.Count, 0, "not ejected");
+            flow.Back();
+            t.True(flow.State == FlowState.Insert, "Try again: pick the card again");
+
+            // Something nobody planned for fails in the background: the error screen, not a stuck Preparing.
+            r = Make(env, "boom", "GENESIS_SD", mapCard, null);
+            Rig boom = r;
+            r.Flow = new Flow(FS.Join(env.Scratch("boom_cfg"), "cfg"), delegate { return Drives.ListFake(FS.DirName(boom.Card)); },
+                              delegate (string m) { throw new NullReferenceException("a bug nobody saw coming"); },
+                              FS.Join(env.Spec, "vectors", "source"), delegate { return "2026-12-17"; });
+            flow = r.Flow;
+            flow.NextFromWelcome(true, false);
+            t.True(flow.StartInstall(true), "Install starts (background)");
+            t.True(flow.WaitIdle(60000), "the worker ends");
+            t.True(flow.State == FlowState.Done && flow.EjectWarning == T_("done_eject_warning"), "any eject failure is only the eject warning");
+            flow.StartOver();
+            flow.NextFromWelcome(true, false);
+            flow.OnEvent = delegate (FlowEvent e) { if (e.Kind == "progress") throw new InvalidOperationException("the window choked on an event"); };
+            t.True(flow.StartInstall(true), "Install starts again (background), the window failing on every progress event");
+            t.True(flow.WaitIdle(60000), "the worker ends");
+            t.Ok(flow.State == FlowState.Done, "the card is still written: a window problem never stops a write", flow.State + " " + flow.ErrorMessage);
+            flow.OnEvent = null;
+            flow.StartOver();
+            flow.NextFromWelcome(true, false);
+            flow.BeforeWriteForTests = delegate { throw new InvalidOperationException("a bug nobody saw coming"); };
+            t.True(flow.StartInstall(true), "Install starts again (background), a bug just before the write");
+            t.True(flow.WaitIdle(60000), "the worker ends");
+            t.True(flow.State == FlowState.Error, "an unexpected failure ends on the error screen, not stuck on Preparing");
+            t.Eq(flow.ErrorMessage, T_("err_generic"), "in plain words (err_generic)");
+            t.False(flow.IsBusy(), "the window can close again");
+            flow.BeforeWriteForTests = null;
+
             t.Section("flow: background workers (the window's way)");
             r = Make(env, "bg", "GENESIS_SD", mapCard, null);
             flow = r.Flow;

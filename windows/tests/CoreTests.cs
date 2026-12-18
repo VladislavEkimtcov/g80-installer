@@ -267,6 +267,21 @@ namespace G80Apps.Tests
                  "signed CRC and size patched, every line end kept");
         }
 
+        /// <summary>This PC's real drives (Windows only): whatever is plugged in, never the system drive.</summary>
+        public static void RealDrives(T t)
+        {
+            t.Section("drives on this PC (DriveInfo + the storage bus)");
+            if (!FS.IsWindows)
+            {
+                t.Skip("not Windows");
+                return;
+            }
+            string sys = Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows)).ToUpperInvariant();
+            List<Drive> found = Drives.List();
+            foreach (Drive d in found) Console.WriteLine("    " + d.Mount + " '" + d.Label + "' " + d.Fs + " " + d.KindHint + " " + d.SizeBytes);
+            t.True(found.TrueForAll(delegate (Drive d) { return d.Mount.ToUpperInvariant() != sys; }), "the Windows drive is never offered (" + found.Count + " drive(s) listed)");
+        }
+
         public static void CardVectors(T t, TestEnv env)
         {
             t.Section("card layouts, byte for byte against g80card (spec/vectors/card)");

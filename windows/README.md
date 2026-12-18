@@ -84,6 +84,35 @@ port (`../mac/Sources/Core/`) is the same reading of the reference in Swift; the
   volume is dismounted.
 - Backups leave out `System Volume Information` (Windows' own folder on every FAT volume).
 
+## Writing SD cards and sticks on Windows: gotchas (and what this app does)
+
+Collected from other Windows card and stick writers (Rufus, balenaEtcher's drivelist, Raspberry Pi Imager),
+Microsoft's documentation and what the first runs on Windows showed (2026-12-17). Only a USB stick has been
+tested on real Windows so far; the laptop's built-in SD slot did not work.
+
+| Gotcha | What this app does |
+|---|---|
+| **The lock switch.** A full-size SD card (or a microSD adapter) with its slider on LOCK refuses every write ("The media is write protected"). | The refusal reaches the person as `err_write`, which says to check the lock switch (the reference and the Mac app do the same since this change; before, it read "Something unexpected went wrong"). Nothing on the card has changed by then. |
+| **Removable or fixed.** `GetDriveType` says *removable* for most card readers and sticks, but some USB card readers and USB disks say *fixed*; Rufus and Etcher's drivelist decide by the storage bus instead. | Lists removable volumes and fixed ones whose bus is USB, SD or MMC (`IOCTL_STORAGE_QUERY_PROPERTY`), never the drive holding Windows, Program Files or the person's folders. SD or USB on the drive button comes from the same bus type. |
+| **Another program holds a file.** Defender, the search indexer or Explorer's preview opens a file just written; an exclusive open, rename or delete then fails with a sharing violation. | Opens with the sharing flags Python uses and retries opens, renames and deletes for up to 5 s (`FS.Retry`). Found on the first Windows run. |
+| **The volume will not lock.** `FSCTL_LOCK_VOLUME` fails while any handle is open (an AutoPlay or Explorer window on the card, a scanner); a standard user may be refused write access to the volume. | Retries the lock for 10 s, opens the volume read-only when write access is refused (enough to lock, dismount and eject), and falls back to Explorer's own Eject verb; if that fails too the done screen says to eject it by hand (`done_eject_warning`). Never forces a dismount over open handles. |
+| **Ejected means gone.** After an eject a USB stick (and some readers) report "No Media" until unplugged; `pnputil /restart-device` does not bring it back. | Expected: the card goes to the car next. For test boxes: replug it. |
+| **"System Volume Information".** Windows adds this folder to every FAT volume it mounts. | Left alone on the card (the car ignores it); a backup leaves it out. |
+| **FAT32 above 32 GB.** Explorer and Disk Management will not format FAT32 above 32 GB and pick exFAT; the car's map card is FAT32. | The app never formats. Whether the car reads apps from an exFAT stick is not known yet. |
+| **Controlled folder access.** With Windows Security's ransomware protection on, an app that is not allowed may not write to `Documents` (where backups and reports go by default). | The backup or report fails with the plain error; choosing another folder, or allowing the app in Windows Security, gets past it. |
+| **Something nobody thought of.** | Fails gracefully (`flow.fail_safe`): the card is inspected again right before the first write (a swapped, pulled or now-full card is not written: "put it in again"); a failure in a background step ends on the error screen, never stuck on Preparing; a window failing to show an event never stops a write; anything else is logged and shown in plain words instead of the crash dialog; one window at a time (a second start brings the first forward, so two copies never write one card); the PC does not sleep while writing or backing up. Every write is re-read and checked before the eject, so a card that was written wrong is reported, not handed to the car. |
+| **SmartScreen and Mark of the Web.** A downloaded, unsigned exe gets *Windows protected your PC*. | `docs/cant-open.md`; updates the app downloads itself carry no Mark of the Web. |
+
+Sources: [Rufus usage notes](https://www.github.com/pbatard/rufus/wiki/Usage-Notes),
+[Rufus: UFD vs HDD detection](https://gitdab.com/nerd/rufus/commit/d298c2918bfe6e6c0182ed4fe490f698495a4d5f),
+[GetDriveType](https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-getdrivetypew),
+[drivelist (Etcher)](https://npmjs.com/package/drivelist),
+[FSCTL_LOCK_VOLUME](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_lock_volume),
+[FSCTL_DISMOUNT_VOLUME](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_dismount_volume),
+[flush, lock, dismount and eject (CodeProject)](https://www.codeproject.com/Articles/259577/How-to-flush-a-storage-volumes-t),
+[Raspberry Pi Imager](https://www.raspberrypi.com/documentation/computers/imager.html),
+[controlled folder access](https://learn.microsoft.com/en-us/defender-endpoint/controlled-folder-access-overview).
+
 ## Self-updater (release builds)
 
 SleepPicker's `AutoUpdater.cs`, made testable (`src/Core/Updater.cs`):

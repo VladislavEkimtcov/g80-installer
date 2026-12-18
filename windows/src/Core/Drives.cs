@@ -48,15 +48,28 @@ namespace G80Apps
     {
         // ---- list
 
+        /// <summary>Removable volumes, plus fixed ones on a USB, SD or MMC bus: some USB card readers and USB
+        /// disks report themselves as fixed (Rufus and Etcher's drivelist decide by the bus for the same reason).
+        /// Never the drive Windows, Program Files or the person's own folders are on.</summary>
         public static List<Drive> List()
         {
             List<Drive> o = new List<Drive>();
             if (!FS.IsWindows) return o;
+            HashSet<string> system = SystemRoots();
             foreach (DriveInfo d in DriveInfo.GetDrives())
             {
                 try
                 {
-                    if (d.DriveType != DriveType.Removable || !d.IsReady) continue;
+                    if (!d.IsReady || system.Contains(d.Name.ToUpperInvariant())) continue;
+                    if (d.DriveType == DriveType.Fixed)
+                    {
+                        int bus = BusType(d.Name);
+                        if (bus != BusUsb && bus != BusSd && bus != BusMmc) continue;
+                    }
+                    else if (d.DriveType != DriveType.Removable)
+                    {
+                        continue;
+                    }
                     Drive x = new Drive();
                     x.Mount = d.Name;  // "E:\"
                     x.Label = d.VolumeLabel ?? "";
@@ -103,6 +116,27 @@ namespace G80Apps
             return o;
         }
 
+        const int BusUsb = 0x07, BusSd = 0x0C, BusMmc = 0x0D;
+
+        static HashSet<string> SystemRoots()
+        {
+            HashSet<string> roots = new HashSet<string>();
+            Environment.SpecialFolder[] folders = {
+                Environment.SpecialFolder.Windows, Environment.SpecialFolder.System, Environment.SpecialFolder.ProgramFiles,
+                Environment.SpecialFolder.UserProfile, Environment.SpecialFolder.MyDocuments, Environment.SpecialFolder.ApplicationData,
+            };
+            foreach (Environment.SpecialFolder f in folders)
+            {
+                try
+                {
+                    string p = Environment.GetFolderPath(f);
+                    if (!string.IsNullOrEmpty(p)) roots.Add(Path.GetPathRoot(p).ToUpperInvariant());
+                }
+                catch (Exception) { }
+            }
+            return roots;
+        }
+
         // ---- Win32
 
         const uint GENERIC_READ = 0x80000000, GENERIC_WRITE = 0x40000000;
@@ -138,30 +172,45 @@ namespace G80Apps
             return System.Text.Encoding.ASCII.GetString(b, off, end - off).Trim();
         }
 
-        /// <summary>SD (the bus says SD/MMC, or the reader names itself so), USB, else removable.</summary>
-        public static string KindHint(string mount)
+        /// <summary>The storage descriptor of the volume's disk (IOCTL_STORAGE_QUERY_PROPERTY needs no access
+        /// rights), or null.</summary>
+        static byte[] Descriptor(string mount)
         {
             try
             {
                 using (SafeFileHandle h = CreateFileW(VolumePath(mount), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero))
                 {
-                    if (h.IsInvalid) return "removable";
+                    if (h.IsInvalid) return null;
                     byte[] query = new byte[12];  // StorageDeviceProperty (0), PropertyStandardQuery (0)
                     byte[] desc = new byte[1024];
                     int got;
                     if (!DeviceIoControl(h, IOCTL_STORAGE_QUERY_PROPERTY, query, query.Length, desc, desc.Length, out got, IntPtr.Zero) || got < 32)
-                        return "removable";
-                    int bus = I32(desc, 28);
-                    string tokens = (AsciiAt(desc, I32(desc, 12)) + " " + AsciiAt(desc, I32(desc, 16))).ToLowerInvariant();
-                    if (bus == 0x0C || bus == 0x0D || tokens.Contains("sd") || tokens.Contains("card") || tokens.Contains("mmc")) return "sd";
-                    if (bus == 0x07) return "usb";
-                    return "removable";
+                        return null;
+                    return desc;
                 }
             }
             catch (Exception)
             {
-                return "removable";
+                return null;
             }
+        }
+
+        static int BusType(string mount)
+        {
+            byte[] desc = Descriptor(mount);
+            return desc == null ? -1 : I32(desc, 28);
+        }
+
+        /// <summary>SD (the bus says SD/MMC, or the reader names itself so), USB, else removable.</summary>
+        public static string KindHint(string mount)
+        {
+            byte[] desc = Descriptor(mount);
+            if (desc == null) return "removable";
+            int bus = I32(desc, 28);
+            string tokens = (AsciiAt(desc, I32(desc, 12)) + " " + AsciiAt(desc, I32(desc, 16))).ToLowerInvariant();
+            if (bus == BusSd || bus == BusMmc || tokens.Contains("sd") || tokens.Contains("card") || tokens.Contains("mmc")) return "sd";
+            if (bus == BusUsb) return "usb";
+            return "removable";
         }
 
         // ---- eject
@@ -180,7 +229,15 @@ namespace G80Apps
             if (string.IsNullOrEmpty(mount) || mount == "/" || mount == "\\") throw new DriveException("refusing to eject invalid mount '" + mount + "'");
             string vol = VolumePath(mount);
             string reason = null;
-            using (SafeFileHandle h = CreateFileW(vol, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero))
+            SafeFileHandle h0 = CreateFileW(vol, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
+            if (h0.IsInvalid)
+            {
+                // a standard user may be refused write access to the volume; read access is enough to lock,
+                // dismount and eject it (only the flush wants write access, and every file is flushed already)
+                h0.Dispose();
+                h0 = CreateFileW(vol, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
+            }
+            using (SafeFileHandle h = h0)
             {
                 if (h.IsInvalid)
                 {

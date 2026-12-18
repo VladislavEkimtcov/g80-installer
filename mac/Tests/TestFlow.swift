@@ -192,6 +192,34 @@ open(sys.argv[2] + '/index.json.minisig', 'w').write(g80card.sign_minisig(seed, 
     t.ok(!FS.exists(FS.join(card, "g80apps")), "the stick is unchanged")
     t.eq(ejects.mounts.count, 0, "not ejected")
 
+    // The system refusing a write (a locked card mounts read-only: "Read-only file system") reaches the person
+    // as err_write, which names the lock switch, not as "something unexpected". Stand-in: a file where the
+    // card's Documents folder goes, so creating the folder fails inside the system call.
+    let blocked = env.scratch("blocked_src")
+    copyTree(mapCard, blocked)
+    try? FS.remove(FS.join(blocked, "Documents"))
+    try? FS.writePlain(FS.join(blocked, "Documents"), Data("not a folder".utf8))
+    (flow, ejects, card) = makeFlow(env, "blocked", drives: "GENESIS_SD", cardFrom: blocked)
+    flow.nextFromWelcome(background: false)
+    flow.startInstall(background: false)
+    t.eq(flow.state, .error, "a write the system refuses goes to the error screen")
+    t.eq(flow.errorMessage, Texts.t("err_write"), "with the lock-switch words (err_write)")
+    t.eq(ejects.mounts.count, 0, "not ejected")
+
+    // feature: flow.fail_safe
+    // While the person reads the card screen another card goes into the slot (here: a magic card): nothing is
+    // written to it, and Try again goes back to picking the card.
+    (flow, ejects, card) = makeFlow(env, "swap", drives: "GENESIS_SD", cardFrom: mapCard)
+    flow.nextFromWelcome(background: false)
+    try? FS.writePlain(FS.join(card, "AppUpgrade.oem"), Data("oem".utf8))
+    t.ok(flow.startInstall(background: false), "Install starts on the swapped card")
+    t.eq(flow.state, .error, "the swap is noticed before the first write")
+    t.eq(flow.errorMessage, Texts.t("err_drive"), "asks to put the card in again (err_drive)")
+    t.ok(!FS.exists(FS.join(card, "g80apps")), "nothing written to the other card")
+    t.eq(ejects.mounts.count, 0, "not ejected")
+    flow.back()
+    t.eq(flow.state, .insert, "Try again: pick the card again")
+
     t.section("flow: sources (TOFU)")
     let cfgOnly = env.scratch("flow_sources")
     let sf = Flow(configDir: cfgOnly, listDrives: { [] }, eject: { _ in }, today: { "2026-12-17" })

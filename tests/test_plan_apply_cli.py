@@ -173,6 +173,23 @@ class TestPlanApplyAndCLI(unittest.TestCase):
                 arm_action="install",
             )
 
+    def test_locked_card_is_a_write_error_with_the_lock_switch_hint(self):
+        # A card with its lock switch on: the system refuses every write (EROFS on macOS and Linux,
+        # ERROR_WRITE_PROTECT on Windows). That must reach the person as err_write, not "something unexpected".
+        import errno
+        from g80installer.flow import _map_exception_message
+        from g80installer.texts import t
+
+        card = make_synthetic_map_card(self.tmp / "locked_card")
+        plan = make_plan(inspect(card), [self.q20_entry], self.core_entry)
+        locked = OSError(errno.EROFS, "Read-only file system", str(card / "g80apps.new"))
+        with patch.object(g80card, "install_card", side_effect=locked):
+            with self.assertRaises(ApplyError) as ctx:
+                apply(plan, card, pkg_paths={"q20": self.q20_pkg}, core_path=self.core_pkg, config_dir=self.cfg)
+        self.assertIn("could not write to the card", str(ctx.exception))
+        self.assertEqual(_map_exception_message(ctx.exception), t("err_write"))
+        self.assertIn("lock switch", t("err_write"))
+
     def test_cli_sources_available_inspect(self):
         card = make_synthetic_map_card(self.tmp / "insp_card")
         out = io.StringIO()

@@ -310,14 +310,18 @@ def apply(
                 update_dir=update_dir,
                 app_pkgs=app_pkg_paths,
             )
+
+            for app_name, backup_dir in extra_kept_dirs:
+                dst_dir = root / "g80apps" / app_name
+                extra_verified.extend(_copy_dir_plain_with_hashes(backup_dir, dst_dir))
+
+            extra_verified.extend(write_installed_records(root, app_pkg_paths))
         except g80card.CardError as exc:
             raise ApplyError(f"g80card install failed: {exc}") from exc
-
-        for app_name, backup_dir in extra_kept_dirs:
-            dst_dir = root / "g80apps" / app_name
-            extra_verified.extend(_copy_dir_plain_with_hashes(backup_dir, dst_dir))
-
-        extra_verified.extend(write_installed_records(root, app_pkg_paths))
+        except OSError as exc:
+            # The card said no: a locked card (the switch on its side), a read-only mount, a full or worn card.
+            # The plain words for that are err_write ("check that the lock switch is off").
+            raise ApplyError(f"could not write to the card: {exc}") from exc
         removed_dots = clean_dot_underscore_files(root)
         _sync_fs()
 

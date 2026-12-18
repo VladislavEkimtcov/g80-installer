@@ -260,14 +260,24 @@ namespace G80Apps
                 try
                 {
                     Card.Install(mount, corePath, plan.ArmAction, updateDir, appPkgs, null, null);
+                    foreach (Pair<string, string> k in keptRaw)
+                        extraVerified.AddRange(CopyDirPlainWithHashes(k.Second, FS.Join(mount, "g80apps", k.First)));
+                    extraVerified.AddRange(WriteInstalledRecords(mount, appPkgs));
                 }
                 catch (CardException e)
                 {
                     throw new ApplyException("g80card install failed: " + e.Message);
                 }
-                foreach (Pair<string, string> k in keptRaw)
-                    extraVerified.AddRange(CopyDirPlainWithHashes(k.Second, FS.Join(mount, "g80apps", k.First)));
-                extraVerified.AddRange(WriteInstalledRecords(mount, appPkgs));
+                catch (IOException e)
+                {
+                    // the card said no: a locked card ("The media is write protected": the switch on its side), a
+                    // full or worn card; the plain words for that are err_write ("check that the lock switch is off")
+                    throw new ApplyException("could not write to the card: " + e.Message);
+                }
+                catch (UnauthorizedAccessException e)
+                {
+                    throw new ApplyException("could not write to the card: " + e.Message);
+                }
                 int removed = CleanDotUnderscore(mount);
                 FS.SyncAll();
                 Pair<int, long> v = VerifyWritten(mount, appPkgs, corePath, plan.ArmAction, extraVerified, progress);

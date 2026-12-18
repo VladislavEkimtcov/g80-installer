@@ -6,6 +6,8 @@
 //   --screenshot-tour <dir> walk every screen and save PNGs there, then quit (with --fake-drives)
 //   --tour-extra-source <folder>, --today <yyyy-mm-dd>
 using System;
+using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows;
 
 namespace G80Apps.App
@@ -37,11 +39,53 @@ namespace G80Apps.App
 
     public static class Program
     {
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowW(string cls, string title);
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+
+        static Mutex single;
+        static DateTime lastCrashBox = DateTime.MinValue;
+
         [STAThread]
         public static int Main(string[] args)
         {
             LaunchOptions o = LaunchOptions.Parse(args);
+            string logDir = o.ConfigDir ?? Config.DefaultDir;
+            // feature: flow.fail_safe
+            // One window per signed-in person: a second copy would write the same card at the same time. A second
+            // start brings the first window forward instead (developer runs with fake drives may run side by side).
+            if (o.FakeDrives == null)
+            {
+                bool first;
+                single = new Mutex(true, "Local\\G80Apps.Installer", out first);
+                if (!first)
+                {
+                    IntPtr h = FindWindowW(null, Texts.T("app_title"));
+                    if (h != IntPtr.Zero)
+                    {
+                        ShowWindow(h, 9);  // SW_RESTORE
+                        SetForegroundWindow(h);
+                    }
+                    return 0;
+                }
+            }
+            // Anything nobody planned for: logged, and the window stays up with plain words instead of the
+            // Windows crash dialog (the card steps themselves end on the error screen, see Flow.Guarded).
+            AppDomain.CurrentDomain.UnhandledException += delegate (object s, UnhandledExceptionEventArgs e)
+            {
+                InstallerLog.Write("unhandled_error fatal=" + e.IsTerminating + " error=" + e.ExceptionObject, logDir);
+            };
             Application app = new Application();
+            app.DispatcherUnhandledException += delegate (object s, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
+            {
+                InstallerLog.Write("window_error error=" + e.Exception, logDir);
+                e.Handled = true;
+                if ((DateTime.UtcNow - lastCrashBox).TotalSeconds > 5)
+                {
+                    lastCrashBox = DateTime.UtcNow;
+                    MessageBox.Show(Texts.T("err_generic"), Texts.T("app_title"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            };
             app.ShutdownMode = ShutdownMode.OnMainWindowClose;
             string cfg = o.ConfigDir;
             ListDrivesFn list = null;

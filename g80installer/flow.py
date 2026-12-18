@@ -323,10 +323,46 @@ class Flow:
         if not background:
             fn()
             return
-        t_obj = threading.Thread(target=fn, daemon=True)
+        t_obj = threading.Thread(target=lambda: self._guarded(fn), daemon=True)
         with self._lock:
             self._worker = t_obj
         t_obj.start()
+
+    # feature: flow.fail_safe
+    def _guarded(self, fn: Callable[[], None]) -> None:
+        """A background step that fails in a way nobody planned for ends on the error screen, logged: never
+        stuck on "Preparing" (a busy screen the window will not close over) and never a silent dead thread."""
+        try:
+            fn()
+        except Exception as exc:  # noqa: BLE001 - the last line of defence
+            self._log(f"unexpected_error state={self.state} error={exc!r}")
+            with self._lock:
+                self.backup_in_progress = False
+            back = "card" if self.card_info is not None else "insert"
+            self._enter_error(
+                t("err_title"),
+                t("err_generic"),
+                back_state=back,
+                selected_drive=self.selected_drive,
+                card_info=self.card_info,
+            )
+
+    def _card_still_the_same(self, plan_to_run: Plan, info: CardInfo, core_entry: Optional[Dict[str, Any]]) -> bool:
+        """Right before the first write: the card in the slot is still the one the plan was made for, and the
+        plan still holds (the card can be swapped, pulled or filled while the packages download)."""
+        try:
+            now = inspect(info.mount)
+        except Exception as exc:  # noqa: BLE001 - gone or unreadable is "not the same"
+            self._log(f"card_recheck_failed mount={info.mount} error={exc}")
+            return False
+        same = (now.kind, now.medium, now.card_state, now.action, sorted(now.apps), now.card_sw_version) == (
+            info.kind, info.medium, info.card_state, info.action, sorted(info.apps), info.card_sw_version)
+        again = make_plan(now, plan_to_run.packages, core_entry, action=plan_to_run.action)
+        if not same or again.blockers or again.arm_action != plan_to_run.arm_action:
+            self._log(f"card_changed mount={info.mount} same={same} blockers={again.blockers} "
+                      f"arm={again.arm_action} planned_arm={plan_to_run.arm_action}")
+            return False
+        return True
 
     def _log(self, msg: str) -> None:
         try:
@@ -916,6 +952,17 @@ class Flow:
             )
             return
 
+        # feature: flow.fail_safe
+        if not self._card_still_the_same(plan_to_run, info, core_entry):
+            self._enter_error(
+                t("err_title"),
+                t("err_drive"),
+                back_state="insert",
+                selected_drive=self.selected_drive,
+                card_info=info,
+            )
+            return
+
         def _on_apply_progress(stage: str, cur: int, tot: int) -> None:
             if stage in ("prepare", "install"):
                 self._set_progress(0.55, t("prep_step_write"))
@@ -947,7 +994,7 @@ class Flow:
         eject_warn: Optional[str] = None
         try:
             self._eject_fn(info.mount)
-        except DriveError as exc:
+        except Exception as exc:  # noqa: BLE001 - the card is written and checked: any failure here is a warning
             self._log(f"eject_failed mount={info.mount} error={exc}")
             eject_warn = t("done_eject_warning")
 

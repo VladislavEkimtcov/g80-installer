@@ -17,7 +17,7 @@ from g80installer.download import DownloadError
 from g80installer.flow import Flow, list_fake_drives, make_fake_eject
 from g80installer.plan import make_plan
 from g80installer.sources import add_source, list_sources
-from g80installer.texts import TEXTS
+from g80installer.texts import TEXTS, t
 from tests.helpers import (
     OTHER_SEED_HEX,
     build_local_signed_source,
@@ -339,6 +339,46 @@ class TestTextsAndFlow(unittest.TestCase):
             names = set(zf.namelist())
             self.assertIn("installer_log/installer.log", names)
             self.assertIn("g80probe/check_20261214_080000_1/REPORT.txt", names)
+
+    # feature: flow.fail_safe
+    def test_card_swapped_after_the_card_screen_is_not_written(self):
+        card = make_synthetic_map_card(self.drives_root / "SWAP_SD")
+        flow = self._make_flow()
+        flow.next_from_welcome(background=False)
+        self.assertEqual(flow.state, "card")
+        # while the person reads the card screen, another card goes into the slot (here: a magic card)
+        (card / "AppUpgrade.oem").write_bytes(b"oem")
+        self.assertTrue(flow.start_install(background=False))
+        self.assertEqual(flow.state, "error")
+        self.assertEqual(flow.error_message, t("err_drive"))
+        self.assertFalse((card / "g80apps").exists(), "nothing written to the other card")
+        self.assertEqual(self.eject_logs, [])
+        flow.back()
+        self.assertEqual(flow.state, "insert", "Try again: pick the card again")
+
+    def test_unexpected_failure_in_the_background_ends_on_the_error_screen(self):
+        make_synthetic_map_card(self.drives_root / "BOOM_SD")
+        flow = self._make_flow()
+        flow.next_from_welcome(background=False)
+        with patch("g80installer.flow.apply", side_effect=RuntimeError("a bug nobody saw coming")):
+            self.assertTrue(flow.start_install(background=True))
+            flow.wait_idle(timeout=30)
+        self.assertEqual(flow.state, "error", "not stuck on the preparing screen")
+        self.assertEqual(flow.error_message, t("err_generic"))
+        self.assertFalse(flow.is_busy(), "the window can close again")
+
+    def test_any_eject_failure_is_only_a_warning(self):
+        make_synthetic_map_card(self.drives_root / "EJECT_SD")
+        flow = Flow(
+            config_dir=self.cfg,
+            list_drives_fn=lambda: list_fake_drives(self.drives_root),
+            eject_fn=lambda mount: (_ for _ in ()).throw(OSError("the slot said no")),
+            today_fn=lambda: "2026-12-14",
+        )
+        flow.next_from_welcome(background=False)
+        flow.start_install(background=False)
+        self.assertEqual(flow.state, "done")
+        self.assertEqual(flow.eject_warning, t("done_eject_warning"))
 
     def test_backup_copies_whole_card_and_refuses_target_inside_card(self):
         card = make_synthetic_map_card(self.drives_root / "BACKUP_SD")
