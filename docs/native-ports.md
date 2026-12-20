@@ -79,8 +79,11 @@ no `?.`, no `nameof`, no expression-bodied members.
   `windows/build.cmd` builds the exe, a 9.9.9 copy for the updater test, and the test runner; CI runs it.
 - **Shipped (2026-12-20):** the release workflow builds `windows\build.cmd --release` and uploads
   `G80-Apps-Windows.exe` instead of the PyInstaller zip (the same fixed name for the download and the updater).
-- **Open:** an SD card in a card reader on Windows (only a USB stick so far; the laptop slot we had is dead),
-  the SmartScreen screenshots for `cant-open.md`.
+- **Test later; not a priority (owner, 2026-12-20).** The exe ships as it is. Still untested: an SD card in a
+  card reader on Windows (only a USB stick so far; the laptop slot we had is dead) and the SmartScreen
+  screenshots for `cant-open.md`. New behaviour goes to the reference and the Mac first; the Windows cell may
+  stay `⏳` in `PARITY.md` until there is time (rule 6 of `AGENTS.md` still lists it as owed work). Fix a
+  Windows bug when one is reported.
 - Build/test on the IoT-minimal box: `ssh user@DOORWEDGE.local` (see the lab notes; do not disturb its
   DongleSentinel). CI already builds `windows/build.cmd` on `windows-latest`.
 

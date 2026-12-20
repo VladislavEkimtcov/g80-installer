@@ -52,7 +52,8 @@ Versions: one version for all (`g80installer/__init__.py`), one tag ships every 
 reference, Mac and Windows: 0.5.0 (2026-12-20, the first release). Windows: every feature is in its code;
 built with the in-box `csc` on Windows 10 IoT LTSC, its 316 checks pass there, the real window wrote and ejected
 a USB stick (byte for byte what was there before, after a rebuild with the same apps), and a card it wrote ran
-in the emulator (`windows/README.md`).
+in the emulator (`windows/README.md`). Since 2026-12-20 Windows is **test later, not a priority**: a new feature
+may ship with `windows=⏳`.
 
 ## Screens
 

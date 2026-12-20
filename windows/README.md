@@ -5,6 +5,10 @@ carry. Nothing to install, no administrator prompt (`asInvoker`), under 1 MB. It
 or a USB stick exactly as the Python reference does: the same screens and words, and the same bytes on the card
 (checked against `spec/`, see [`../PARITY.md`](../PARITY.md)).
 
+**Priority (owner, 2026-12-20): test later, not a priority.** The exe ships as it is; new behaviour lands in
+the reference and the Mac app first, and this port may owe it (`⏳` in `PARITY.md`) for a while. The open tests
+below wait until there is time or a Windows owner.
+
 **Status (2026-12-17): runs on Windows.** On the IoT-minimal test box (Windows 10 IoT Enterprise LTSC 21H2,
 nothing installed) `build.cmd` builds with the in-box `csc` and all 287 checks pass (the spec, the 14 card layouts,
 the screens headless, the self-updater end to end against real builds), three runs in a row. The real window,
