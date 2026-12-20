@@ -49,9 +49,10 @@ file didn't, unless a commit in the range has a `Parity: none` trailer (refactor
 nothing a user sees). Otherwise add a trailer like `Parity: card.arm ref=✅ mac=✅ windows=⏳`.
 
 Versions: one version for all (`g80installer/__init__.py`), one tag ships every port. Last full sync of the
-reference, Mac and Windows: 0.4.0 (2026-12-17). Windows: every feature is in its code; built with the in-box
-`csc` on Windows 10 IoT LTSC, its 287 checks pass there, the real window wrote and ejected a USB stick, and a
-card it wrote ran in the emulator (`windows/README.md`).
+reference, Mac and Windows: 0.5.0 (2026-12-20, the first release). Windows: every feature is in its code;
+built with the in-box `csc` on Windows 10 IoT LTSC, its 316 checks pass there, the real window wrote and ejected
+a USB stick (byte for byte what was there before, after a rebuild with the same apps), and a card it wrote ran
+in the emulator (`windows/README.md`).
 
 ## Screens
 
