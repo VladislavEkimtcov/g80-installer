@@ -219,6 +219,12 @@ final class Updater {
         swapped = true
         lock.unlock()
         guard FS.isDir(newPath) else { return }
+        // checked again right before the swap: the staged app must still be this app, newer, signed
+        guard let v = Bundle(path: newPath)?.infoDictionary?["CFBundleShortVersionString"] as? String,
+              Updater.isNewer(v, than: config.currentVersion), validateBundle(newPath, expectVersion: v) else {
+            try? FS.remove(newPath)
+            return
+        }
         try? FS.remove(oldPath)
         do {
             try FS.rename(config.appPath, oldPath)

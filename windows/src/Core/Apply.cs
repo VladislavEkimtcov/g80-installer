@@ -268,6 +268,11 @@ namespace G80Apps
                 {
                     throw new ApplyException("g80card install failed: " + e.Message);
                 }
+                catch (ReadBackException e)
+                {
+                    // written, but it did not read back the same: the card is failing (err_verify)
+                    throw new ApplyException(e.Message);
+                }
                 catch (IOException e)
                 {
                     // the card said no: a locked card ("The media is write protected": the switch on its side), a

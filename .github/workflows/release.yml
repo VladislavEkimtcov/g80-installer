@@ -71,23 +71,36 @@ jobs:
           fi
           mac/build.sh --release
 
-      - name: Build Windows onedir .exe and .zip
+      # The native Windows port (windows/) is what Windows owners get: one .exe on the .NET Framework 4.8 that
+      # Windows ships, no Python inside. The download and the self-updater use the same fixed name,
+      # G80-Apps-Windows.exe, so that name never changes.
+      - name: Windows tag matches the version
+        if: runner.os == 'Windows' && github.event_name == 'push'
+        shell: bash
+        run: |
+          ver=$(sed -n 's/^__version__ = "\([^"]*\)".*/\1/p' g80installer/__init__.py)
+          if [ "$GITHUB_REF_NAME" != "v$ver" ]; then
+            echo "tag $GITHUB_REF_NAME does not match g80installer/__init__.py $ver" >&2; exit 1
+          fi
+
+      - name: Build native Windows app (G80-Apps-Windows.exe)
         if: runner.os == 'Windows'
-        shell: pwsh
+        shell: cmd
         env:
           G80_PLATFORM: ${{ github.workspace }}\g80-platform
-          G80_VENV_DIR: ${{ runner.temp }}\g80venv
-        run: .\packaging\build_windows.ps1
+        run: |
+          call windows\build.cmd --release || exit /b 1
+          if not exist dist\G80-Apps-Windows.exe exit /b 1
 
       - name: Upload builds (dry run)
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: installer-${{ runner.os }}
-          path: ${{ runner.os == 'macOS' && 'dist/*' || 'dist/*.zip' }}
+          path: ${{ runner.os == 'macOS' && 'dist/*' || 'dist/G80-Apps-Windows.exe' }}
 
       - name: Upload release asset
         if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ runner.os == 'macOS' && 'dist/*' || 'dist/*.zip' }}
+          files: ${{ runner.os == 'macOS' && 'dist/*' || 'dist/G80-Apps-Windows.exe' }}

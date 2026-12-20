@@ -109,9 +109,50 @@ enum FS {
         return String(decoding: d, as: UTF8.self)
     }
 
-    /// Plain write: open, write, fsync, close, chmod. No xattrs, so no "._" AppleDouble files on FAT.
+    /// The prefix of the temp file a write goes through. "._" names are what the card writer already ignores and
+    /// sweeps (AppleDouble files), so a temp file left by a power cut is never taken for a card file.
+    static let tempPrefix = "._g80w_"
+
+    // feature: card.copy_first
+    /// Copy-first write: the bytes go to a temp file beside the target, are fsynced and read back; only a copy
+    /// that reads back the same replaces the target (one rename(2)), and the target is read back once more. A power
+    /// cut leaves the old file or the new one, never half of either. No xattrs, so no "._" files on FAT.
     static func writePlain(_ p: String, _ data: Data, mode: mode_t = 0o644) throws {
         try mkdirs(dirname(p))
+        let tmp = join(dirname(p), tempPrefix + basename(p))
+        try? remove(tmp)
+        try writeRaw(tmp, data, mode: mode)
+        if (try? readData(tmp)) != data {
+            try? remove(tmp)
+            throw ReadBackError(path: p, what: "the copy read back different")
+        }
+        if Darwin.rename(tmp, p) != 0 {
+            let e = errno
+            try? remove(tmp)
+            throw POSIXFailure(op: "rename", path: tmp + " -> " + p, code: e)
+        }
+        if (try? readData(p)) != data {
+            throw ReadBackError(path: p, what: "read back different after it was put in place")
+        }
+    }
+
+    // feature: card.copy_first
+    /// Move by copying: the file is copied to its new place and read back there; only when the copy matches the
+    /// original byte for byte is the original deleted. Never a bare rename or a cut-and-paste.
+    static func moveVerified(_ from: String, _ to: String) throws {
+        let data = try readData(from)
+        try writePlain(to, data, mode: isExecutableNoFollow(from) ? 0o755 : 0o644)
+        if (try? readData(from)) != data {
+            throw ReadBackError(path: from, what: "changed while it was copied")
+        }
+        try remove(from)
+        if lexists(from) {
+            throw POSIXFailure(op: "unlink", path: from, code: EEXIST)
+        }
+    }
+
+    /// open, write, fsync, close, chmod.
+    private static func writeRaw(_ p: String, _ data: Data, mode: mode_t) throws {
         let fd = open(p, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
         if fd < 0 {
             throw POSIXFailure(op: "open", path: p, code: errno)
@@ -235,6 +276,13 @@ enum FS {
     static func syncAll() {
         sync()
     }
+}
+
+/// A file that did not read back the bytes just written: the card (or disk) is failing.
+struct ReadBackError: Error, CustomStringConvertible {
+    let path: String
+    let what: String
+    var description: String { return "verification failed: \(path) \(what)" }
 }
 
 struct POSIXFailure: Error, CustomStringConvertible {

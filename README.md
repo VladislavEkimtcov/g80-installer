@@ -7,7 +7,7 @@ Desktop installer for macOS and Windows that prepares a Genesis G80 (2017–2020
 | | For | What it is |
 |---|---|---|
 | **macOS app** ([`mac/`](mac/README.md)) | **people** | native Swift/AppKit app, nothing else to install, updates itself from GitHub Releases. **Ready.** |
-| **Windows app** ([`windows/`](windows/README.md)) | **people** | native C#/WPF `.exe` on the .NET Framework 4.8 that Windows ships. Runs on Windows (tested on Windows 10 IoT LTSC); until the release workflow ships it, the Windows download is the packaged Python app. |
+| **Windows app** ([`windows/`](windows/README.md)) | **people** | native C#/WPF `.exe` on the .NET Framework 4.8 that Windows ships. Runs on Windows 10 and 11 (tested on Windows 10 IoT LTSC 2021 and a Windows 10 laptop); the release workflow ships it as `G80-Apps-Windows.exe`. |
 | **Python reference** (`g80installer/`, this README's CLI and GUI sections) | **agents** | the oracle and test bed: CLI, fake drives, the emulator dry run. Not what owners download. |
 
 The three share no code. They stay in lockstep through [`PARITY.md`](PARITY.md) (one row per feature, tagged in
@@ -20,9 +20,9 @@ port's tests. The remaining Windows work and the rules: **[docs/native-ports.md]
 1. Download the latest release from GitHub Releases:
    - **macOS (Apple Silicon and Intel, macOS 11+):** `G80-Apps-Installer-<version>.dmg` (the native app; it
      updates itself after that, from `G80-Apps-macOS.zip` in the newest release)
-   - **Windows 11:** `G80-Apps-Installer-<version>-windows.zip`
+   - **Windows 10 and 11:** `G80-Apps-Windows.exe` (the native app, one file; it updates itself after that)
 2. Because the app is open-source and **not code-signed** with a paid developer certificate (macOS builds are ad-hoc signed so Apple Silicon Macs can run them), your OS will ask you to allow it the first time. (Mac updates it installs itself do not ask again.)
-   See **[Can't open G80 Apps?](docs/cant-open.md)** for step-by-step instructions on macOS 15+ and Windows 11.
+   See **[Can't open G80 Apps?](docs/cant-open.md)** for step-by-step instructions on macOS 15+ and Windows 10 and 11.
 
 ## The Python reference (for agents)
 
@@ -73,8 +73,10 @@ Without `--yes`, `install` and `remove` print the full plan (including warnings 
 
 ## Build it yourself
 
-The macOS release is the native app: `mac/build.sh --release` (see [mac/README.md](mac/README.md)). The
-Windows release is, for now, the Python reference packaged by PyInstaller in `onedir` mode (`G80 Apps.app` on macOS, `G80 Apps/` zipped on Windows). `onedir` is used rather than `onefile` because `onefile` unpacks Python and Tcl/Tk into a temporary folder on every launch, adding startup delay and extra Windows Defender/SmartScreen checks.
+The releases are the native apps: `mac/build.sh --release` (see [mac/README.md](mac/README.md)) and
+`windows\build.cmd --release` (see [windows/README.md](windows/README.md)). The steps below package the Python
+reference with PyInstaller in `onedir` mode (`G80 Apps.app` on macOS, `G80 Apps/` zipped on Windows), for
+comparison only: neither is released any more. `onedir` is used rather than `onefile` because `onefile` unpacks Python and Tcl/Tk into a temporary folder on every launch, adding startup delay and extra Windows Defender/SmartScreen checks.
 
 1. Check out `g80-platform` at the commit pinned in `PLATFORM_REF` next to this repo (`../g80-platform`), or set `G80_PLATFORM=/path/to/g80-platform`.
 2. Ensure Python 3.12 (with `tkinter`) is installed. Build tools (`pyinstaller`) are installed into a temporary virtualenv under `$TMPDIR` (`%TEMP%` on Windows) so your global Python stays clean.
@@ -83,7 +85,7 @@ Windows release is, for now, the Python reference packaged by PyInstaller in `on
    ./packaging/build_mac.sh
    ```
    This generates the app icon (`tools/make_app_icon.py`), builds `dist/G80 Apps.app` (ad-hoc signed), checks `codesign -dv`, and writes `dist/G80-Apps-Installer-<version>.dmg` with an `/Applications` link: the same name as the native release, so keep them apart.
-4. On **Windows 11 (PowerShell)**:
+4. On **Windows 11 (PowerShell)** (a packaged reference for comparison only; it is not released any more):
    ```powershell
    .\packaging\build_windows.ps1
    ```

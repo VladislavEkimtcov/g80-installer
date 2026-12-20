@@ -242,3 +242,51 @@ func cardVectorTests(_ t: T, _ env: TestEnv) {
         }
     }
 }
+
+// feature: card.copy_first
+func copyFirstTests(_ t: T, _ env: TestEnv) {
+    t.section("copy first: nothing moved or deleted before its copy reads back the same")
+    let b = FS.join(env.spec, "vectors", "card")
+    let src = FS.join(env.spec, "vectors", "source")
+    let stamp = loadJSON(FS.join(b, "cases.json"))["stamp"] as? String ?? ""
+    let d = env.scratch("copy_first")
+
+    let f = FS.join(d, "a.bin")
+    try? FS.writePlain(f, Data("old".utf8))
+    try? FS.writePlain(f, Data("new contents".utf8))
+    t.eq(String(decoding: (try? FS.readData(f)) ?? Data(), as: UTF8.self), "new contents", "a write replaces the file whole")
+    t.eq(((try? FS.listdir(d)) ?? []).count, 1, "and leaves no temp file beside it")
+    let to = FS.join(d, "sub", "b.bin")
+    try? FS.moveVerified(f, to)
+    t.ok(!FS.exists(f) && String(decoding: (try? FS.readData(to)) ?? Data(), as: UTF8.self) == "new contents",
+         "a move is a checked copy, then the original goes")
+
+    // a run cut off between the two renames of the g80apps/ swap: the old folder is the only copy left
+    var card = FS.join(d, "cut_swap")
+    copyTree(FS.join(b, "map_apps_only", "before"), card)
+    try? FS.rename(FS.join(card, "g80apps"), FS.join(card, "g80apps.old"))
+    var said: [String] = []
+    do {
+        try Card.install(card, appPkgs: [FS.join(src, "carplay-1.2.0.g80pkg")], stampOverride: stamp, say: { said.append($0) })
+    } catch {
+        t.ok(false, "install after a cut swap", "\(error)")
+    }
+    t.eq(manifest(card), (try? FS.readTextReplacing(FS.join(b, "map_apps_only", "after.txt"))) ?? "",
+         "g80apps.old is put back, not deleted: the card ends as if the run had never been cut")
+    t.ok(said.contains { $0.contains("put back from g80apps.old") }, "and says so")
+
+    // a disarmed card whose old stash holds a file that is not at the card root: refused, card unchanged
+    card = FS.join(d, "lone_stash")
+    copyTree(FS.join(b, "map_first_arm", "before"), card)
+    try? FS.writePlain(FS.join(card, "g80apps", ".installer", "STATE"), Data("state disarmed\naction install\n".utf8))
+    try? FS.writePlain(FS.join(card, "g80apps", ".installer", "stash", "AppUpgrade"), Data("the only copy of something".utf8))
+    let before = manifest(card)
+    var err = ""
+    do {
+        try Card.install(card, corePkg: FS.join(src, "g80.core-1.5.0.g80pkg"), arm: "install", appPkgs: [], stampOverride: stamp)
+    } catch {
+        err = "\(error)"
+    }
+    t.ok(err.contains("stash/AppUpgrade is not at the card root"), "an old stash that is not at the root is never deleted: refused", err)
+    t.eq(manifest(card), before, "and the card is unchanged")
+}

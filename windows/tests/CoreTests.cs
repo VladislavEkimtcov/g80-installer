@@ -267,6 +267,47 @@ namespace G80Apps.Tests
                  "signed CRC and size patched, every line end kept");
         }
 
+        // feature: card.copy_first
+        public static void CopyFirst(T t, TestEnv env)
+        {
+            t.Section("copy first: nothing moved or deleted before its copy reads back the same");
+            string b = FS.Join(env.Spec, "vectors", "card");
+            string src = FS.Join(env.Spec, "vectors", "source");
+            string stamp = Json.Str(TestUtil.LoadJson(FS.Join(b, "cases.json")), "stamp");
+            string d = env.Scratch("copy_first");
+
+            string f = FS.Join(d, "a.bin");
+            FS.WritePlain(f, Encoding.ASCII.GetBytes("old"));
+            FS.WritePlain(f, Encoding.ASCII.GetBytes("new contents"));
+            t.Eq(Encoding.ASCII.GetString(File.ReadAllBytes(f)), "new contents", "a write replaces the file whole");
+            t.True(FS.ListDir(d).Count == 1, "and leaves no temp file beside it");
+            string to = FS.Join(d, "sub", "b.bin");
+            FS.MoveVerified(f, to);
+            t.True(!FS.Exists(f) && Encoding.ASCII.GetString(File.ReadAllBytes(to)) == "new contents", "a move is a checked copy, then the original goes");
+
+            // a run cut off between the two renames of the g80apps/ swap: the old folder is the only copy left
+            string card = FS.Join(d, "cut_swap");
+            TestUtil.CopyTree(FS.Join(b, "map_apps_only", "before"), card);
+            Directory.Move(FS.Join(card, "g80apps"), FS.Join(card, "g80apps.old"));
+            List<string> said = new List<string>();
+            Card.Install(card, null, null, null, new List<string> { FS.Join(src, "carplay-1.2.0.g80pkg") }, stamp, said.Add);
+            t.Eq(Manifest(card), WithoutExecBit(FS.ReadTextReplacing(FS.Join(b, "map_apps_only", "after.txt"))),
+                 "g80apps.old is put back, not deleted: the card ends as if the run had never been cut");
+            t.True(said.Exists(delegate (string l) { return l.Contains("put back from g80apps.old"); }), "and says so");
+
+            // a disarmed card whose old stash holds a file that is not at the card root: refused, card unchanged
+            card = FS.Join(d, "lone_stash");
+            TestUtil.CopyTree(FS.Join(b, "map_first_arm", "before"), card);
+            FS.WriteText(FS.Join(card, "g80apps", ".installer", "STATE"), "state disarmed\naction install\n");
+            FS.WriteText(FS.Join(card, "g80apps", ".installer", "stash", "AppUpgrade"), "the only copy of something");
+            string before = Manifest(card);
+            string err = null;
+            try { Card.Install(card, FS.Join(src, "g80.core-1.5.0.g80pkg"), "install", null, new List<string>(), stamp, null); }
+            catch (CardException e) { err = e.Message; }
+            t.True(err != null && err.Contains("stash/AppUpgrade is not at the card root"), "an old stash that is not at the root is never deleted: refused (" + err + ")");
+            t.Eq(Manifest(card), before, "and the card is unchanged");
+        }
+
         /// <summary>This PC's real drives (Windows only): whatever is plugged in, never the system drive.</summary>
         public static void RealDrives(T t)
         {

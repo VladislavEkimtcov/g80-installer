@@ -368,6 +368,31 @@ enum Card {
         return au
     }
 
+    /// Every file below top: path (with "/") to SHA-256, read from the card.
+    static func treeHashes(_ top: String) throws -> [String: String] {
+        var out: [String: String] = [:]
+        try FS.walk(top) { dir, dirs, files in
+            for f in files {
+                let p = FS.join(dir, f)
+                out[String(p.dropFirst(top.count + 1))] = try Hash.sha256File(p)
+            }
+            return dirs
+        }
+        return out
+    }
+
+    /// nil when both trees hold the same files with the same bytes, else the first difference.
+    static func treeDiff(_ got: [String: String], _ want: [String: String]) -> String? {
+        for (k, v) in want {
+            guard let h = got[k] else { return "\(k) missing" }
+            if h != v { return "\(k) differs" }
+        }
+        for k in got.keys where want[k] == nil {
+            return "\(k) not written"
+        }
+        return nil
+    }
+
     static func stamp(_ date: Date) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -451,6 +476,14 @@ enum Card {
         let g = FS.join(root, "g80apps")
         let i = FS.join(g, ".installer")
         let statePath = FS.join(i, "STATE")
+        // feature: card.copy_first
+        // A run cut off between the two renames of the g80apps/ swap leaves g80apps.old as the only copy of the
+        // apps (and of the STATE that knows where the card's own files are): put it back, never delete it.
+        let gOld0 = FS.join(root, "g80apps.old")
+        if !FS.exists(g) && FS.isDir(gOld0) {
+            try FS.rename(gOld0, g)
+            say("g80apps/ put back from g80apps.old (an earlier run stopped half way)")
+        }
         let parsed = parseStateFile(statePath)
         let cardSt = parsed.state
         say("card \(root): \(cardSt.isEmpty ? "not armed" : cardSt)")
@@ -474,6 +507,22 @@ enum Card {
             var willHaveXml: Bool
             var willHaveVer: Bool
             if cardSt.isEmpty || cardSt == "disarmed" {
+                // feature: card.copy_first
+                // an old stash is deleted on a first arm only when every file in it is also at the card root,
+                // byte for byte (the car put them back when it disarmed); otherwise it may be the only copy of the
+                // card's own files: refused before anything changes
+                let oldStash = FS.join(i, "stash")
+                if FS.isDir(oldStash) {
+                    for f in sortedByCodePoint(try FS.listdir(oldStash)) where !f.hasPrefix("._") && FS.isFile(FS.join(oldStash, f)) {
+                        let rf = FS.join(root, f)
+                        if !FS.isFile(rf) {
+                            throw CardError("stash/\(f) is not at the card root: the card's own \(f) would be lost; restore it from the OEM card backup")
+                        }
+                        if try Hash.sha256File(rf) != Hash.sha256File(FS.join(oldStash, f)) {
+                            throw CardError("stash/\(f) is not at the card root: the card's own \(f) would be lost; restore it from the OEM card backup")
+                        }
+                    }
+                }
                 willHaveXml = FS.isFile(FS.join(root, ".lge.upgrade.xml"))
                 willHaveVer = rootVers.count == 1
             } else {
@@ -519,8 +568,8 @@ enum Card {
         }
         let gNew = FS.join(root, "g80apps.new")
         let gOld = FS.join(root, "g80apps.old")
-        if FS.exists(gNew) { try FS.remove(gNew) }
-        if FS.exists(gOld) { try FS.remove(gOld) }
+        if FS.exists(gNew) { try FS.remove(gNew) }  // a half-built copy from a run that stopped: g80apps/ is whole
+        if FS.exists(gOld) && FS.isDir(g) { try FS.remove(gOld) }  // the swap finished: g80apps/ is the newer one
         try FS.mkdirs(gNew)
         var appIds: [String] = []
         for (ap, m) in validated {
@@ -542,10 +591,21 @@ enum Card {
             }
         }
         FS.syncAll()
+        // copy first: the new folder is complete and read back (every file) before it takes the place of the old
+        // one, and the old one is deleted only when the folder now in place is that new one, file for file;
+        // otherwise the old one goes back
+        let built = try treeHashes(gNew)
         if FS.exists(g) {
             try FS.rename(g, gOld)
         }
         try FS.rename(gNew, g)
+        if let diff = treeDiff(try treeHashes(g), built) {
+            if FS.isDir(gOld) {
+                try FS.rename(g, gNew)
+                try FS.rename(gOld, g)
+            }
+            throw ReadBackError(path: g, what: "is not what was written (\(diff)); the earlier g80apps/ is back")
+        }
         if FS.exists(gOld) {
             try FS.remove(gOld)
         }
@@ -566,8 +626,13 @@ enum Card {
                     let src = FS.join(root, fname)
                     if !FS.isFile(src) { continue }
                     let dst = FS.join(sd, fname)
-                    try FS.move(src, dst)
-                    records.append((fname, try Hash.sha256File(dst)))
+                    let before = try Hash.sha256File(src)
+                    try FS.moveVerified(src, dst)
+                    let after = try Hash.sha256File(dst)
+                    if after != before {
+                        throw ReadBackError(path: dst, what: "is not the card's own \(fname)")
+                    }
+                    records.append((fname, after))
                 }
                 FS.syncAll()
                 say("first arm: stashed " + records.map { $0.0 }.joined(separator: " "))
@@ -576,7 +641,7 @@ enum Card {
                     let sp = FS.join(sd, fname)
                     let rp = FS.join(root, fname)
                     if !FS.isFile(sp) && FS.isFile(rp), try Hash.sha256File(rp) == expected {
-                        try FS.move(rp, sp)
+                        try FS.moveVerified(rp, sp)
                         say("re-arm: \(fname) back into the stash")
                     }
                     if try !FS.isFile(sp) || Hash.sha256File(sp) != expected {

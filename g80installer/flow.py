@@ -6,6 +6,7 @@ screens, polling, threading, error mapping, backups, and sources headlessly.
 
 from dataclasses import dataclass, field
 from datetime import date
+import hashlib
 import os
 from pathlib import Path
 import queue
@@ -1082,13 +1083,21 @@ class Flow:
             total = len(files_to_copy)
             for idx, (src_f, rel_f) in enumerate(files_to_copy, start=1):
                 dst_f = dst_root / rel_f
+                # feature: card.copy_first
+                # the backup is the owner's way back: every file is read back and compared with the card's
+                h_src = hashlib.sha256()
                 with open(src_f, "rb") as fin, open(dst_f, "wb") as fout:
                     while True:
                         chunk = fin.read(256 * 1024)
                         if not chunk:
                             break
+                        h_src.update(chunk)
                         fout.write(chunk)
+                    fout.flush()
+                    os.fsync(fout.fileno())
                 shutil.copystat(src_f, dst_f, follow_symlinks=False)
+                if g80card.sha256_file(dst_f) != h_src.hexdigest():
+                    raise OSError(f"backup copy of {rel_f} reads back different")
                 frac = idx / max(1, total)
                 msg = t("backup_progress", done=idx, total=total)
                 with self._lock:

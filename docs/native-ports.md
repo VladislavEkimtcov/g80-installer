@@ -77,8 +77,10 @@ no `?.`, no `nameof`, no expression-bodied members.
   without MSBuild), the report, the `.package.json` records and the update offer, the self-updater (asset
   `G80-Apps-Windows.exe`). Tests read `spec/`; all 14 card vectors match (without the executable column).
   `windows/build.cmd` builds the exe, a 9.9.9 copy for the updater test, and the test runner; CI runs it.
-- **Open:** an SD card in a card reader on Windows (only a USB stick so far), the SmartScreen screenshots for
-  `cant-open.md`, then the release workflow ships `G80-Apps-Windows.exe` instead of the PyInstaller zip.
+- **Shipped (2026-12-20):** the release workflow builds `windows\build.cmd --release` and uploads
+  `G80-Apps-Windows.exe` instead of the PyInstaller zip (the same fixed name for the download and the updater).
+- **Open:** an SD card in a card reader on Windows (only a USB stick so far; the laptop slot we had is dead),
+  the SmartScreen screenshots for `cant-open.md`.
 - Build/test on the IoT-minimal box: `ssh user@DOORWEDGE.local` (see the lab notes; do not disturb its
   DongleSentinel). CI already builds `windows/build.cmd` on `windows-latest`.
 

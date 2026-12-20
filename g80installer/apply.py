@@ -130,11 +130,7 @@ def write_installed_records(root: Path, app_pkg_paths: Sequence[Union[str, Path]
             data = zf.read("package.json")
         app_id = str(json.loads(data.decode("utf-8"))["id"])
         dst = root / "g80apps" / app_id / INSTALLED_RECORD
-        with open(dst, "wb") as out:
-            out.write(data)
-            out.flush()
-            os.fsync(out.fileno())
-        os.chmod(dst, 0o644)
+        g80card.write_file_copy_first(dst, data, mode=0o644)  # temp file, read back, rename (card.copy_first)
         written.append((dst, g80card.sha256_bytes(data)))
     return written
 
@@ -221,11 +217,7 @@ def _copy_dir_plain_with_hashes(src: Path, dst: Path) -> List[Tuple[Path, str]]:
             if not stat.S_ISREG(st.st_mode):
                 continue
             data = src_f.read_bytes()
-            with open(dst_f, "wb") as out:
-                out.write(data)
-                out.flush()
-                os.fsync(out.fileno())
-            os.chmod(dst_f, 0o755 if (st.st_mode & 0o111) else 0o644)
+            g80card.write_file_copy_first(dst_f, data, mode=0o755 if (st.st_mode & 0o111) else 0o644)
             recorded.append((dst_f, g80card.sha256_bytes(data)))
     return recorded
 
@@ -235,7 +227,7 @@ def _sync_fs() -> None:
         os.sync()
 
 
-# feature: card.arm, card.stash, card.ver_patch, card.templates
+# feature: card.arm, card.stash, card.ver_patch, card.templates, card.copy_first
 def apply(
     plan: Plan,
     mount: Union[str, Path],
@@ -316,6 +308,9 @@ def apply(
                 extra_verified.extend(_copy_dir_plain_with_hashes(backup_dir, dst_dir))
 
             extra_verified.extend(write_installed_records(root, app_pkg_paths))
+        except g80card.ReadBackError as exc:
+            # a file that did not read back what was written: "verification failed: ..." (err_verify)
+            raise ApplyError(str(exc)) from exc
         except g80card.CardError as exc:
             raise ApplyError(f"g80card install failed: {exc}") from exc
         except OSError as exc:

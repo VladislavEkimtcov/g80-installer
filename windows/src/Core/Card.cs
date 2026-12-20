@@ -441,6 +441,36 @@ namespace G80Apps
             return appUpgrade;
         }
 
+        /// <summary>Every file below top: path (with "/") to SHA-256, read from the card.</summary>
+        public static Dictionary<string, string> TreeHashes(string top)
+        {
+            Dictionary<string, string> o = new Dictionary<string, string>();
+            string t = top.TrimEnd(FS.Sep, '/');
+            FS.Walk(t, delegate (string dir, List<string> dirs, List<string> files)
+            {
+                foreach (string f in files)
+                {
+                    string p = FS.Join(dir, f);
+                    o[FS.Rel(t, p)] = Hash.Sha256File(p);
+                }
+                return dirs;
+            });
+            return o;
+        }
+
+        /// <summary>null when both trees hold the same files with the same bytes, else the first difference.</summary>
+        public static string TreeDiff(Dictionary<string, string> got, Dictionary<string, string> want)
+        {
+            foreach (KeyValuePair<string, string> kv in want)
+            {
+                string h;
+                if (!got.TryGetValue(kv.Key, out h)) return kv.Key + " missing";
+                if (h != kv.Value) return kv.Key + " differs";
+            }
+            foreach (string k in got.Keys) if (!want.ContainsKey(k)) return k + " not written";
+            return null;
+        }
+
         public static string Stamp(DateTime local)
         {
             return local.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
@@ -515,6 +545,15 @@ namespace G80Apps
             string g = FS.Join(root, "g80apps");
             string i = FS.Join(g, ".installer");
             string statePath = FS.Join(i, "STATE");
+            // feature: card.copy_first
+            // A run cut off between the two renames of the g80apps/ swap leaves g80apps.old as the only copy of
+            // the apps (and of the STATE that knows where the card's own files are): put it back, never delete it.
+            string gOld0 = FS.Join(root, "g80apps.old");
+            if (!FS.Exists(g) && FS.IsDir(gOld0))
+            {
+                FS.Rename(gOld0, g);
+                say("g80apps/ put back from g80apps.old (an earlier run stopped half way)");
+            }
             ParsedStateFile parsed = ParseStateFile(statePath);
             string cardSt = parsed.State;
             say("card " + root + ": " + (cardSt.Length == 0 ? "not armed" : cardSt));
@@ -536,6 +575,21 @@ namespace G80Apps
                     bool willHaveXml, willHaveVer;
                     if (notArmed)
                     {
+                        // feature: card.copy_first
+                        // an old stash is deleted on a first arm only when every file in it is also at the card
+                        // root, byte for byte (the car put them back when it disarmed); otherwise it may be the
+                        // only copy of the card's own files: refused before anything changes
+                        string oldStash = FS.Join(i, "stash");
+                        if (FS.IsDir(oldStash))
+                        {
+                            foreach (string f in Py.Sorted(FS.ListDir(oldStash)))
+                            {
+                                string sf = FS.Join(oldStash, f), rf = FS.Join(root, f);
+                                if (f.StartsWith("._") || !FS.IsFile(sf)) continue;
+                                if (!FS.IsFile(rf) || Hash.Sha256File(rf) != Hash.Sha256File(sf))
+                                    throw new CardException("stash/" + f + " is not at the card root: the card's own " + f + " would be lost; restore it from the OEM card backup");
+                            }
+                        }
                         willHaveXml = FS.IsFile(FS.Join(root, ".lge.upgrade.xml"));
                         willHaveVer = rootVers.Count == 1;
                     }
@@ -575,8 +629,8 @@ namespace G80Apps
                 if (!FS.IsDir(docs)) FS.Mkdirs(docs);
                 string gNew = FS.Join(root, "g80apps.new");
                 string gOld = FS.Join(root, "g80apps.old");
-                if (FS.Exists(gNew)) FS.Remove(gNew);
-                if (FS.Exists(gOld)) FS.Remove(gOld);
+                if (FS.Exists(gNew)) FS.Remove(gNew);  // a half-built copy from a run that stopped: g80apps/ is whole
+                if (FS.Exists(gOld) && FS.IsDir(g)) FS.Remove(gOld);  // the swap finished: g80apps/ is the newer one
                 FS.Mkdirs(gNew);
                 List<string> appIds = new List<string>();
                 foreach (Pair<string, Dictionary<string, object>> v in validated)
@@ -600,8 +654,22 @@ namespace G80Apps
                         if (FS.Exists(FS.Join(i, item))) CopyTreePlain(FS.Join(i, item), FS.Join(iNew, item));
                 }
                 FS.SyncAll();
+                // copy first: the new folder is complete and read back (every file) before it takes the place of
+                // the old one, and the old one is deleted only when the folder now in place is that new one, file
+                // for file; otherwise the old one goes back
+                Dictionary<string, string> built = TreeHashes(gNew);
                 if (FS.Exists(g)) FS.Rename(g, gOld);
                 FS.Rename(gNew, g);
+                string diff = TreeDiff(TreeHashes(g), built);
+                if (diff != null)
+                {
+                    if (FS.IsDir(gOld))
+                    {
+                        FS.Rename(g, gNew);
+                        FS.Rename(gOld, g);
+                    }
+                    throw new ReadBackException(g, "is not what was written (" + diff + "); the earlier g80apps/ is back");
+                }
                 if (FS.Exists(gOld)) FS.Remove(gOld);
                 FS.SyncAll();
                 say("g80apps/ on the card:" + (appIds.Count == 0 ? " (no apps)" : " " + string.Join(" ", appIds)));
@@ -626,8 +694,11 @@ namespace G80Apps
                             string src = FS.Join(root, fname);
                             if (!FS.IsFile(src)) continue;
                             string dst = FS.Join(sd, fname);
-                            FS.Move(src, dst);
-                            records.Add(new Pair<string, string>(fname, Hash.Sha256File(dst)));
+                            string before = Hash.Sha256File(src);
+                            FS.MoveVerified(src, dst);
+                            string after = Hash.Sha256File(dst);
+                            if (after != before) throw new ReadBackException(dst, "is not the card's own " + fname);
+                            records.Add(new Pair<string, string>(fname, after));
                             moved.Add(fname);
                         }
                         FS.SyncAll();
@@ -640,7 +711,7 @@ namespace G80Apps
                             string sp = FS.Join(sd, rec.First), rp = FS.Join(root, rec.First);
                             if (!FS.IsFile(sp) && FS.IsFile(rp) && Hash.Sha256File(rp) == rec.Second)
                             {
-                                FS.Move(rp, sp);
+                                FS.MoveVerified(rp, sp);
                                 say("re-arm: " + rec.First + " back into the stash");
                             }
                             if (!FS.IsFile(sp) || Hash.Sha256File(sp) != rec.Second) throw new CardException(LostStash(rec.First));

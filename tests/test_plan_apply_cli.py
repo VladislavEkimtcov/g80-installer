@@ -190,6 +190,21 @@ class TestPlanApplyAndCLI(unittest.TestCase):
         self.assertEqual(_map_exception_message(ctx.exception), t("err_write"))
         self.assertIn("lock switch", t("err_write"))
 
+    def test_card_that_reads_back_wrong_is_a_verify_error(self):
+        # card.copy_first: a file that does not read back what was written (a failing card or reader) reaches
+        # the person as err_verify, the same as in the Mac and Windows apps.
+        from g80installer.flow import _map_exception_message
+        from g80installer.texts import t
+
+        card = make_synthetic_map_card(self.tmp / "rotten_card")
+        plan = make_plan(inspect(card), [self.q20_entry], self.core_entry)
+        rotten = g80card.ReadBackError(card / "g80apps", "is not what was written (q20/app.json differs)")
+        with patch.object(g80card, "install_card", side_effect=rotten):
+            with self.assertRaises(ApplyError) as ctx:
+                apply(plan, card, pkg_paths={"q20": self.q20_pkg}, core_path=self.core_pkg, config_dir=self.cfg)
+        self.assertTrue(str(ctx.exception).startswith("verification failed: "))
+        self.assertEqual(_map_exception_message(ctx.exception), t("err_verify"))
+
     def test_cli_sources_available_inspect(self):
         card = make_synthetic_map_card(self.tmp / "insp_card")
         out = io.StringIO()

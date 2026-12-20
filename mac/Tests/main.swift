@@ -155,6 +155,7 @@ let env = TestEnv(repo: repo, app: arg("--app"), platform: platform, diskImage: 
 let t = T()
 coreTests(t, env)
 cardVectorTests(t, env)
+copyFirstTests(t, env)
 flowTests(t, env)
 updaterTests(t, env)
 driveTests(t, env)

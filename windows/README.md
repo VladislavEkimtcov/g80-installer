@@ -10,9 +10,10 @@ nothing installed) `build.cmd` builds with the in-box `csc` and all 287 checks p
 the screens headless, the self-updater end to end against real builds), three runs in a row. The real window,
 driven through UI Automation as the signed-in non-admin user, found the USB stick by itself, loaded the owner's
 live source, offered the system update, wrote and re-checked the stick (27 files) and ejected it. A card written
-by this code also ran in the emulator (`tools/emulator_dryrun.sh --native-windows`). Not yet tried: an SD card in
-a card reader (only a USB stick so far), the SmartScreen screenshots for `docs/cant-open.md`, and the release
-workflow shipping this exe. Screens: [`../docs/screens/windows/`](../docs/screens/windows/).
+by this code also ran in the emulator (`tools/emulator_dryrun.sh --native-windows`). The release workflow ships
+this exe as `G80-Apps-Windows.exe` (the download and the updater's asset). Not tried: an SD card in a card reader
+(the one laptop slot we had is dead; the SD-specific traps are covered from other projects' experience, see
+"Writing SD cards and sticks on Windows: gotchas" below), and the SmartScreen screenshots for `docs/cant-open.md` (placeholders there). Screens: [`../docs/screens/windows/`](../docs/screens/windows/).
 
 The first Windows run found one thing the Mac could not: another program (Defender, the indexer) holding a
 just-written file made an open fail with a sharing violation. Files are now opened with the sharing Python uses,
@@ -100,6 +101,7 @@ tested on real Windows so far; the laptop's built-in SD slot did not work.
 | **"System Volume Information".** Windows adds this folder to every FAT volume it mounts. | Left alone on the card (the car ignores it); a backup leaves it out. |
 | **FAT32 above 32 GB.** Explorer and Disk Management will not format FAT32 above 32 GB and pick exFAT; the car's map card is FAT32. | The app never formats. Whether the car reads apps from an exFAT stick is not known yet. |
 | **Controlled folder access.** With Windows Security's ransomware protection on, an app that is not allowed may not write to `Documents` (where backups and reports go by default). | The backup or report fails with the plain error; choosing another folder, or allowing the app in Windows Security, gets past it. |
+| **Power cut or pulled card mid-write.** | Copy first (`card.copy_first`): every file is written to a temp file beside it, read back, and only then put in place; the card's own files are copied into the stash and checked before the originals are deleted; the new `g80apps/` takes over only after every file reads back, and the old one is deleted only after the folder in place matches it; a run cut off mid-swap gets the old folder back on the next run. Every step leaves either the old file or the new one. |
 | **Something nobody thought of.** | Fails gracefully (`flow.fail_safe`): the card is inspected again right before the first write (a swapped, pulled or now-full card is not written: "put it in again"); a failure in a background step ends on the error screen, never stuck on Preparing; a window failing to show an event never stops a write; anything else is logged and shown in plain words instead of the crash dialog; one window at a time (a second start brings the first forward, so two copies never write one card); the PC does not sleep while writing or backing up. Every write is re-read and checked before the eject, so a card that was written wrong is reported, not handed to the car. |
 | **SmartScreen and Mark of the Web.** A downloaded, unsigned exe gets *Windows protected your PC*. | `docs/cant-open.md`; updates the app downloads itself carry no Mark of the Web. |
 

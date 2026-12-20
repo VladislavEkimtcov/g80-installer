@@ -41,20 +41,21 @@ next time you open it you have the new version, with no warning to go through ag
 
 ---
 
-## Windows 11
+## Windows 10 and 11
 
 ### 1. Keep the download in your browser
 
-1. Download `G80-Apps-Installer-<version>-windows.zip`.
+1. Download `G80-Apps-Windows.exe`. It is the whole app: one file, nothing to unpack or install, and it runs
+   on the .NET Framework that comes with Windows.
 2. If your browser says the file "isn't commonly downloaded" or may be dangerous, click the `...` menu next to the download.
 3. Click **Keep**.
 4. If a second confirmation box appears, click **Show more**, then click **Keep anyway**.
 
    [screenshot: Browser download warning with Keep and Keep anyway]
 
-5. Right-click the downloaded `.zip` file and click **Extract All...**.
-6. Click **Extract** to unpack the **G80 Apps** folder.
-7. Open the **G80 Apps** folder and double-click **G80 Apps.exe**.
+5. Move `G80-Apps-Windows.exe` to where you want to keep it, for example your **Desktop**. (Not into
+   *Program Files*: the app updates itself in the folder it is in.)
+6. Double-click **G80-Apps-Windows.exe**.
 
 ### 2. Allow through Windows SmartScreen
 
@@ -66,7 +67,9 @@ next time you open it you have the new version, with no warning to go through ag
 
    [screenshot: Windows SmartScreen dialog showing Run anyway]
 
-After doing this once, **G80 Apps.exe** opens normally.
+After doing this once, **G80-Apps-Windows.exe** opens normally. It also keeps itself up to date: when a new
+version is out it downloads it quietly, the bottom of its window says **Updating on restart**, and the next
+time you open it you have the new version, with no warning to go through again.
 
 ### 3. If Smart App Control blocks it
 

@@ -231,6 +231,7 @@ namespace G80Apps.Tests
                 Texts.OverridePath = FS.Join(repo, "spec", "texts.json");
                 CoreTests.Run(t, env);
                 CoreTests.CardVectors(t, env);
+                CoreTests.CopyFirst(t, env);
                 CoreTests.RealDrives(t);
                 FlowTests.Run(t, env);
                 UpdaterTests.Run(t, env);

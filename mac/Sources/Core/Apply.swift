@@ -244,6 +244,9 @@ enum Applier {
                 extraVerified += try writeInstalledRecords(mount, appPkgs)
             } catch let e as CardError {
                 throw ApplyError("g80card install failed: \(e)")
+            } catch let e as ReadBackError {
+                // written, but it did not read back the same: the card is failing (err_verify)
+                throw ApplyError("\(e)")
             } catch let e as POSIXFailure {
                 // the card said no: a locked card (the switch on its side), a read-only mount, a full or worn
                 // card; the plain words for that are err_write ("check that the lock switch is off")

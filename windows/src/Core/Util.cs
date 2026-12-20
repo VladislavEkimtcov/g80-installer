@@ -25,6 +25,12 @@ namespace G80Apps
         public Pair(A a, B b) { First = a; Second = b; }
     }
 
+    /// <summary>A file that did not read back the bytes just written: the card (or disk) is failing.</summary>
+    public sealed class ReadBackException : IOException
+    {
+        public ReadBackException(string path, string what) : base("verification failed: " + path + " " + what) { }
+    }
+
     public static class Py
     {
         /// <summary>Python's str ordering: by code point (UTF-16 order differs only for surrogates).</summary>
@@ -403,12 +409,34 @@ namespace G80Apps
             catch (Exception) { return false; }
         }
 
-        /// <summary>Plain write: create, write, flush to the device (FlushFileBuffers), close. A hidden or
-        /// read-only file in the way (FAT) is cleared first, as Python's open("wb") would need.</summary>
+        /// <summary>The prefix of the temp file a write goes through. "._" names are what the card writer already
+        /// ignores and sweeps (AppleDouble files), so a temp file left by a power cut is never taken for a card
+        /// file and is cleaned on the next run.</summary>
+        public const string TempPrefix = "._g80w_";
+
+        // feature: card.copy_first
+        /// <summary>Copy-first write: the bytes go to a temp file beside the target, are flushed to the device
+        /// and read back; only a copy that reads back the same replaces the target (one rename), and the target
+        /// is read back once more. A power cut leaves the old file or the new one, never half of either.</summary>
         public static void WritePlain(string p, byte[] data)
         {
             Mkdirs(DirName(p));
+            string tmp = Join(DirName(p), TempPrefix + BaseName(p));
+            TryRemove(tmp);
+            WriteRaw(tmp, data);
+            if (!SameBytes(tmp, data))
+            {
+                TryRemove(tmp);
+                throw new ReadBackException(p, "the copy read back different");
+            }
             if (File.Exists(p)) ClearAttributes(p);
+            Replace(tmp, p);
+            if (!SameBytes(p, data)) throw new ReadBackException(p, "read back different after it was put in place");
+        }
+
+        /// <summary>create, write, flush to the device (FlushFileBuffers), close.</summary>
+        static void WriteRaw(string p, byte[] data)
+        {
             FileStream fs = null;
             Retry(delegate { fs = new FileStream(p, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, 65536); });
             using (fs)
@@ -416,6 +444,46 @@ namespace G80Apps
                 fs.Write(data, 0, data.Length);
                 fs.Flush(true);
             }
+        }
+
+        /// <summary>The file holds exactly these bytes.</summary>
+        public static bool SameBytes(string p, byte[] want)
+        {
+            try
+            {
+                byte[] got = ReadBytes(p);
+                if (got.Length != want.Length) return false;
+                for (int i = 0; i < got.Length; i++) if (got[i] != want[i]) return false;
+                return true;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>A file that was replaced only after its copy was checked; then the original goes.</summary>
+        static void Replace(string tmp, string target)
+        {
+            if (IsWindows)
+            {
+                Retry(delegate { MoveFile(tmp, target, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH, "replace"); });
+                return;
+            }
+            if (File.Exists(target)) File.Delete(target);
+            File.Move(tmp, target);
+        }
+
+        // feature: card.copy_first
+        /// <summary>Move by copying: the file is copied to its new place and read back there; only when the copy
+        /// matches the original byte for byte is the original deleted. Never a bare rename or a cut-and-paste.</summary>
+        public static void MoveVerified(string from, string to)
+        {
+            byte[] data = ReadBytes(from);
+            WritePlain(to, data);
+            if (!SameBytes(from, data)) throw new ReadBackException(from, "changed while it was copied");
+            Remove(from);
+            if (Lexists(from)) throw new IOException("could not remove " + from + " after copying it");
         }
 
         public static void WriteText(string p, string text) { WritePlain(p, Utf8.GetBytes(text)); }

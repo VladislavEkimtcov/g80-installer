@@ -246,6 +246,14 @@ namespace G80Apps
                 swapped = true;
             }
             if (!FS.IsFile(NewPath)) return;
+            // checked again right before the swap: the staged file must still be this app, newer, a program
+            string name;
+            string v = ExeVersion(NewPath, out name);
+            if (v == null || !IsNewer(v, Config.CurrentVersion) || !Validate(NewPath, v))
+            {
+                FS.TryRemove(NewPath);
+                return;
+            }
             try
             {
                 FS.TryRemove(OldPath);

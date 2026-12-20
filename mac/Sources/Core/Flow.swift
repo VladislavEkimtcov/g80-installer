@@ -856,6 +856,11 @@ final class Flow {
         }
         outH.synchronizeFile()
         outH.closeFile()
+        // feature: card.copy_first
+        // a backup that does not read back the same as the card is no backup
+        if try Hash.sha256File(dst) != Hash.sha256File(src) {
+            throw ReadBackError(path: dst, what: "is not the same as \(src)")
+        }
         var st = stat()
         if lstat(src, &st) == 0 {
             chmod(dst, st.st_mode & 0o7777)

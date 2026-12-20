@@ -1103,6 +1103,9 @@ namespace G80Apps
                 i.CopyTo(o, 262144);
                 o.Flush(true);
             }
+            // feature: card.copy_first
+            // a backup that does not read back the same as the card is no backup
+            if (Hash.Sha256File(dst) != Hash.Sha256File(src)) throw new ReadBackException(dst, "is not the same as " + src);
             try
             {
                 File.SetLastWriteTimeUtc(dst, File.GetLastWriteTimeUtc(src));
