@@ -13,7 +13,7 @@ You only need to allow it once. Follow the steps for your computer below.
 1. Download `G80-Apps-Installer-<version>.dmg` and double-click it to open it.
 2. Drag **G80 Apps** onto the **Applications** folder icon in that window.
 
-   [screenshot: DMG window showing G80 Apps dragged onto Applications]
+   <img src="screens/cant-open/mac_0_dmg_window.png" alt="The G80 Apps Installer window: drag G80 Apps onto Applications" width="480">
 
 3. Open your **Applications** folder and double-click **G80 Apps** once. macOS blocks it and says
    **"G80 Apps" Not Opened**.

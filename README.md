@@ -23,6 +23,12 @@ port's tests. The remaining Windows work and the rules: **[docs/native-ports.md]
    - **Windows 10 and 11:** `G80-Apps-Windows.exe` (the native app, one file; it updates itself after that)
 2. Because the app is open-source and **not code-signed** with a paid developer certificate (macOS builds are ad-hoc signed so Apple Silicon Macs can run them), your OS will ask you to allow it the first time. (Mac updates it installs itself do not ask again.)
    See **[Can't open G80 Apps?](docs/cant-open.md)** for step-by-step instructions on macOS 15+ and Windows 10 and 11.
+3. On a Mac, the download opens a window: drag **G80 Apps** onto **Applications**, then open it from there.
+
+   <img src="docs/screens/cant-open/mac_0_dmg_window.png" alt="Drag G80 Apps onto Applications" width="400">
+
+**Questions or problems?** Post in the forum thread where you found G80 Apps. If something went wrong, use
+**Save a report** in the app and attach the file it saves. Contributing code: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## The Python reference (for agents)
 
@@ -74,22 +80,8 @@ Without `--yes`, `install` and `remove` print the full plan (including warnings 
 ## Build it yourself
 
 The releases are the native apps: `mac/build.sh --release` (see [mac/README.md](mac/README.md)) and
-`windows\build.cmd --release` (see [windows/README.md](windows/README.md)). The steps below package the Python
-reference with PyInstaller in `onedir` mode (`G80 Apps.app` on macOS, `G80 Apps/` zipped on Windows), for
-comparison only: neither is released any more. `onedir` is used rather than `onefile` because `onefile` unpacks Python and Tcl/Tk into a temporary folder on every launch, adding startup delay and extra Windows Defender/SmartScreen checks.
-
-1. Check out `g80-platform` at the commit pinned in `PLATFORM_REF` next to this repo (`../g80-platform`), or set `G80_PLATFORM=/path/to/g80-platform`.
-2. Ensure Python 3.12 (with `tkinter`) is installed. Build tools (`pyinstaller`) are installed into a temporary virtualenv under `$TMPDIR` (`%TEMP%` on Windows) so your global Python stays clean.
-3. On **macOS** (a packaged reference for comparison only; it is not released any more):
-   ```bash
-   ./packaging/build_mac.sh
-   ```
-   This generates the app icon (`tools/make_app_icon.py`), builds `dist/G80 Apps.app` (ad-hoc signed), checks `codesign -dv`, and writes `dist/G80-Apps-Installer-<version>.dmg` with an `/Applications` link: the same name as the native release, so keep them apart.
-4. On **Windows 11 (PowerShell)** (a packaged reference for comparison only; it is not released any more):
-   ```powershell
-   .\packaging\build_windows.ps1
-   ```
-   This builds `dist\G80 Apps\G80 Apps.exe` (windowed, no console) and archives it to `dist\G80-Apps-Installer-<version>-windows.zip`.
+`windows\build.cmd --release` (see [windows/README.md](windows/README.md)). The Python reference is run from
+source (above); it is not packaged.
 
 ## Tests
 

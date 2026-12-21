@@ -22,6 +22,7 @@ mac/build.sh --no-test
 build/mac/g80mac-tests --repo . --app "build/mac/G80 Apps.app" --disk-image   # + a real FAT32 volume and eject
 build/mac/g80mac-tests --repo . --live                                        # + GitHub's real redirect
 mac/tools/screenshots.sh                                                      # docs/screens/mac/*.png
+mac/tools/make_dmg_layout.sh                                                  # the .dmg window (arrow picture + Finder layout), once per change
 tools/emulator_dryrun.sh --native                                             # the car's own installer runs a card this app wrote
 ```
 

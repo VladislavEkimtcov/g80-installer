@@ -80,6 +80,11 @@ if [ "$RELEASE" = 1 ]; then
     trap 'rm -rf "$stage"' EXIT
     ditto "$APP" "$stage/G80 Apps.app"
     ln -s /Applications "$stage/Applications"
+    # the window people see: the app, an arrow, Applications (mac/tools/make_dmg_layout.sh made both files;
+    # the DS_Store finds the background through the volume name, so keep "G80 Apps Installer")
+    mkdir -p "$stage/.background"
+    cp mac/Resources/dmg/background.tiff "$stage/.background/background.tiff"
+    cp mac/Resources/dmg/DS_Store "$stage/.DS_Store"
     hdiutil create -quiet -volname "G80 Apps Installer" -srcfolder "$stage" -ov -format UDZO "$DMG"
     shasum -a 256 "$ZIP" "$DMG"
 fi

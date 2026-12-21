@@ -40,5 +40,6 @@ Tests before commit: `python3 -m unittest discover -s tests`, `python3 tools/par
 Versions: semver; bump in the same change (rules: `g80-platform/AGENTS.md`).
 
 Commit to main only when the owner asks. Never push unless told.
+Guest contributors (not added to this repository) and their agents: pull requests only, never a push to `main` ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 Cards that need a human at the car follow `g80-platform/docs/guided_cards.md` (the "cards command the owner" rules).
