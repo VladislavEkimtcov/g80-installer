@@ -44,17 +44,35 @@ enum Drives {
         return model == "Disk Image" || proto == "Virtual Interface"
     }
 
+    /// Mount points of network drives, from the kernel's own table (MNT_NOWAIT: no server is asked).
+    static func networkMounts() -> Set<String> {
+        let n = getfsstat(nil, 0, MNT_NOWAIT)
+        guard n > 0 else { return [] }
+        var table: [statfs] = Array(repeating: statfs(), count: Int(n) + 8)
+        let got = getfsstat(&table, Int32(table.count * MemoryLayout<statfs>.stride), MNT_NOWAIT)
+        guard got > 0 else { return [] }
+        var out = Set<String>()
+        for var fs in table.prefix(Int(got)) where fs.f_flags & UInt32(MNT_LOCAL) == 0 {
+            out.insert(withUnsafePointer(to: &fs.f_mntonname) {
+                $0.withMemoryRebound(to: CChar.self, capacity: Int(MAXPATHLEN)) { String(cString: $0) }
+            })
+        }
+        return out
+    }
+
     static func list() -> [Drive] {
         guard let session = DASessionCreate(kCFAllocatorDefault) else { return [] }
         let keys: [URLResourceKey] = [.volumeNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityKey,
                                       .volumeLocalizedFormatDescriptionKey, .volumeIsRootFileSystemKey,
                                       .volumeIsLocalKey]
-        let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? []
+        // no resource values here: asking a network drive for its size waits for its server
+        let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: [.skipHiddenVolumes]) ?? []
+        let network = networkMounts()
         var out: [Drive] = []
         var seen = Set<String>()
         for url in urls {
             let mount = url.path
-            if mount == "/" || mount.hasPrefix("/System/") || seen.contains(mount) { continue }
+            if mount == "/" || mount.hasPrefix("/System/") || seen.contains(mount) || network.contains(mount) { continue }
             let rv = try? url.resourceValues(forKeys: Set(keys))
             if rv?.volumeIsRootFileSystem == true || rv?.volumeIsLocal == false { continue }
             guard let disk = DADiskCreateFromVolumePath(kCFAllocatorDefault, session, url as CFURL),
@@ -105,7 +123,7 @@ enum Drives {
         if mount.isEmpty || mount == "/" {
             throw DriveError("refusing to eject invalid mount '\(mount)'")
         }
-        sync()
+        FS.syncVolume(mount)
         guard let session = DASessionCreate(kCFAllocatorDefault) else {
             throw DriveError("no DiskArbitration session")
         }

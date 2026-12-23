@@ -638,7 +638,8 @@ namespace G80Apps
             get { return Path.GetTempPath(); }
         }
 
-        /// <summary>os.sync(): every write here is already flushed to the device (WritePlain), and Windows has no
+        // feature: apply.sync
+        /// <summary>g80card.sync_volume(): every write here is already flushed to the device (WritePlain), and Windows has no
         /// unprivileged whole-system sync; kept so the steps read as in the reference.</summary>
         public static void SyncAll() { }
     }

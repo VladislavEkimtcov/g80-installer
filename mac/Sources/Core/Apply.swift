@@ -255,10 +255,10 @@ enum Applier {
                 throw ApplyError("could not write to the card: \(e.localizedDescription)")
             }
             let removed = cleanDotUnderscore(mount)
-            FS.syncAll()
+            FS.syncVolume(mount)
             let (files, bytes) = try verifyWritten(mount, appPkgs: appPkgs, corePath: corePath, arm: plan.armAction,
                                                    extra: extraVerified, progress: progress)
-            FS.syncAll()
+            FS.syncVolume(mount)
             let st = try Card.state(mount)
             InstallerLog.write("apply mount=\(mount) action=\(plan.action) arm=\(plan.armAction ?? "None") apps=\(st.apps.isEmpty ? "none" : st.apps.joined(separator: ",")) verified_files=\(files) verified_bytes=\(bytes) removed_dots=\(removed)", configDir: configDir)
             return ApplyReport(mount: mount, armAction: plan.armAction, apps: st.apps, verifiedFiles: files,

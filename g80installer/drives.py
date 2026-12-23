@@ -11,6 +11,8 @@ import subprocess
 import sys
 from typing import Any, Callable, Dict, List, Optional, Protocol, Sequence, Tuple, Union
 
+from ._platform import g80card
+
 
 DRIVE_REMOVABLE = 2
 
@@ -389,8 +391,7 @@ def eject(
     if not mount or mount == "/":
         raise DriveError(f"refusing to eject invalid mount {mount!r}")
 
-    if hasattr(os, "sync"):
-        os.sync()
+    g80card.sync_volume(mount)
 
     plat = platform or sys.platform
     run = runner or _default_runner

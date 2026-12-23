@@ -33,6 +33,20 @@ func coreTests(_ t: T, _ env: TestEnv) {
          "Your car's software is A; this was tested on B. It will most likely work. The car checks every file before it changes anything.",
          "a long text fills in")
 
+    t.section("drives: flush and network drives")
+    let vol = NSTemporaryDirectory()
+    t.eq(sync_volume_np(vol, SYNC_VOLUME_FULLSYNC | SYNC_VOLUME_WAIT), 0, "one volume can be flushed (no whole-system sync)")
+    FS.syncVolume(FS.join(vol, "g80-no-such-card"))  // a pulled card: returns, no whole-system sync
+    let net = Drives.networkMounts()
+    t.ok(!net.contains("/"), "the startup disk is not a network drive")
+    var remote = Set<String>()
+    var tab: UnsafeMutablePointer<statfs>?
+    let mounts = getmntinfo(&tab, MNT_NOWAIT)
+    for i in 0..<Int(mounts) where tab![i].f_flags & UInt32(MNT_LOCAL) == 0 {
+        remote.insert(withUnsafePointer(to: &tab![i].f_mntonname) { $0.withMemoryRebound(to: CChar.self, capacity: 1024) { String(cString: $0) } })
+    }
+    t.eq(net, remote, "network drives are known from the mount table (\(net.count))")
+
     t.section("spec/cases")
     for (file, key) in [("format_bytes.json", "cases"), ("semver.json", "valid"), ("semver.json", "compare"),
                         ("update.json", "version_from_location"), ("update.json", "is_newer"),

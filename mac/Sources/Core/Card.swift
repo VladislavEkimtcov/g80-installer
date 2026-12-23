@@ -590,7 +590,7 @@ enum Card {
                 try copyTreePlain(FS.join(i, item), FS.join(iNew, item))
             }
         }
-        FS.syncAll()
+        FS.syncVolume(root)
         // copy first: the new folder is complete and read back (every file) before it takes the place of the old
         // one, and the old one is deleted only when the folder now in place is that new one, file for file;
         // otherwise the old one goes back
@@ -609,7 +609,7 @@ enum Card {
         if FS.exists(gOld) {
             try FS.remove(gOld)
         }
-        FS.syncAll()
+        FS.syncVolume(root)
         say("g80apps/ on the card:" + (appIds.isEmpty ? " (no apps)" : " " + appIds.joined(separator: " ")))
 
         // 5. arm
@@ -634,7 +634,7 @@ enum Card {
                     }
                     records.append((fname, after))
                 }
-                FS.syncAll()
+                FS.syncVolume(root)
                 say("first arm: stashed " + records.map { $0.0 }.joined(separator: " "))
             } else {
                 for (fname, expected) in parsed.stash {
@@ -686,14 +686,14 @@ enum Card {
             if a == "stock" {
                 try FS.writePlain(FS.join(root, "g80cp_off"), Data(g80cpOffText.utf8), mode: 0o644)
             }
-            FS.syncAll()
+            FS.syncVolume(root)
             say("armed for \(a): Update offers \(newV)")
         }
         if let a = arm, a == "install" || a == "restore", FS.lexists(FS.join(root, "g80cp_off")) {
             unlink(FS.join(root, "g80cp_off"))
             say("removed g80cp_off (Apps no longer forced off by this card)")
         }
-        FS.syncAll()
+        FS.syncVolume(root)
         return try state(root)
     }
 }

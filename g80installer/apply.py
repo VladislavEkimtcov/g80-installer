@@ -222,12 +222,7 @@ def _copy_dir_plain_with_hashes(src: Path, dst: Path) -> List[Tuple[Path, str]]:
     return recorded
 
 
-def _sync_fs() -> None:
-    if hasattr(os, "sync"):
-        os.sync()
-
-
-# feature: card.arm, card.stash, card.ver_patch, card.templates, card.copy_first
+# feature: card.arm, card.stash, card.ver_patch, card.templates, card.copy_first, apply.sync
 def apply(
     plan: Plan,
     mount: Union[str, Path],
@@ -318,7 +313,7 @@ def apply(
             # The plain words for that are err_write ("check that the lock switch is off").
             raise ApplyError(f"could not write to the card: {exc}") from exc
         removed_dots = clean_dot_underscore_files(root)
-        _sync_fs()
+        g80card.sync_volume(root)
 
         verified_files, verified_bytes = verify_written_files(
             root,
@@ -328,7 +323,7 @@ def apply(
             extra_expected=extra_verified,
             progress=progress,
         )
-        _sync_fs()
+        g80card.sync_volume(root)
 
         final_state = g80card.card_state(root)
         _write_log(

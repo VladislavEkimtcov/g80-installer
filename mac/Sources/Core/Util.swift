@@ -273,8 +273,14 @@ enum FS {
         }
     }
 
-    static func syncAll() {
-        sync()
+    // feature: apply.sync
+    /// Get everything written to the volume of `path` onto the device, its own write cache included, and wait.
+    /// Only that volume: sync() flushes every mounted one, and a slow or sleeping network drive on the Mac then
+    /// holds up each step of writing a card for 20 s to 2 min. sync() is left for a file system without the call.
+    static func syncVolume(_ path: String) {
+        if sync_volume_np(path, SYNC_VOLUME_FULLSYNC | SYNC_VOLUME_WAIT) != 0 && errno != ENOENT {
+            sync()
+        }
     }
 }
 
