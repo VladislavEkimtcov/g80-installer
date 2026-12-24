@@ -164,6 +164,14 @@ class TestDrives(unittest.TestCase):
         self.assertEqual(drives[1].mount, "/Volumes/APPSUSB")
         self.assertEqual(drives[1].kind_hint, "usb")
 
+    def test_macos_kind_hint_sdxc_and_sandisk(self):
+        from g80installer.drives import _macos_kind_hint
+
+        self.assertEqual(_macos_kind_hint({"BusProtocol": "USB", "MediaName": "Generic SDXC Reader"}), "sd")
+        self.assertEqual(_macos_kind_hint({"BusProtocol": "USB", "MediaName": "MicroSD Adapter"}), "sd")
+        self.assertEqual(_macos_kind_hint({"BusProtocol": "USB", "MediaName": "Mass Storage MMC"}), "sd")
+        self.assertEqual(_macos_kind_hint({"BusProtocol": "USB", "MediaName": "SanDisk Ultra USB"}), "usb")
+
     def test_macos_filters_internal_even_if_disk_flag_false(self):
         list_plist = {
             "AllDisksAndPartitions": [

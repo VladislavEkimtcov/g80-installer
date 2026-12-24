@@ -116,7 +116,9 @@ def _macos_kind_hint(info: Dict[str, Any]) -> str:
         str(info.get(k, "") or "")
         for k in ("BusProtocol", "MediaName", "IORegistryEntryName", "DeviceTreePath")
     ).lower()
-    if "secure digital" in tokens or "card reader" in tokens or re.search(r"\bsd\b", tokens):
+    if "secure digital" in tokens or "card reader" in tokens or re.search(
+        r"\b(?:sd|sdhc|sdxc|microsd|mmc)\b", tokens
+    ):
         return "sd"
     if "usb" in tokens:
         return "usb"

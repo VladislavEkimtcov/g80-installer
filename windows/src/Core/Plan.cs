@@ -20,7 +20,12 @@ namespace G80Apps
     // feature: plan.version_gate, plan.space
     public static class Planner
     {
-        public const string UsbCarplayBlocker = "The map card is the best place for your apps. A USB stick works for games and other apps, but not for CarPlay: your iPhone needs the USB port.";
+        public static string NonMapMediaWarning(string driveKindHint)
+        {
+            if (driveKindHint == "sd") return Texts.T("card_sd_note");
+            if (driveKindHint == "usb") return Texts.T("card_usb_note");
+            return Texts.T("card_other_media_note");
+        }
 
         public static long EntryWriteBytes(Dictionary<string, object> e)
         {
@@ -55,6 +60,11 @@ namespace G80Apps
         }
 
         public static Plan Make(CardInfo info, List<Dictionary<string, object>> selected, Dictionary<string, object> core, string action)
+        {
+            return Make(info, selected, core, action, null);
+        }
+
+        public static Plan Make(CardInfo info, List<Dictionary<string, object>> selected, Dictionary<string, object> core, string action, string driveKindHint)
         {
             Plan p = new Plan();
             p.Action = action;
@@ -140,7 +150,7 @@ namespace G80Apps
                     List<string> media = Media(pkg);
                     if (!media.Contains(info.Medium))
                     {
-                        if (media.Contains("sd") && info.Medium == "usb") Add(p.Blockers, UsbCarplayBlocker);
+                        if (media.Contains("sd") && info.Medium == "usb") Add(p.Warnings, NonMapMediaWarning(driveKindHint));
                         else Add(p.Blockers, "Package " + pid + " is not supported on medium '" + info.Medium + "'.");
                     }
                     string rc = RequiresCore(pkg);

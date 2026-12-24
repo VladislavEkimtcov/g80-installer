@@ -370,7 +370,7 @@ final class Flow {
     }
 
     // feature: card.app_list
-    private func buildAppOptions(_ info: CardInfo, _ core: Meta?, _ all: [Meta]) -> [AppOption] {
+    private func buildAppOptions(_ info: CardInfo, _ core: Meta?, _ all: [Meta], driveKindHint: String? = nil) -> [AppOption] {
         let effective: String? = (core?["version"] as? String) ?? info.carReport?.launcherVersion.flatMap { $0.isEmpty ? nil : $0 }
         var byId: [String: [Meta]] = [:]
         for p in all {
@@ -409,18 +409,16 @@ final class Flow {
             let media = (c["media"] as? [String]).flatMap { $0.isEmpty ? nil : $0 } ?? ["sd", "usb"]
             var allowed = true
             var reason: String?
-            if !media.contains(info.medium) {
-                allowed = false
-                reason = t("card_app_reason_usb")
-            } else if let r = coreReason {
+            if let r = coreReason {
                 allowed = false
                 reason = r
             }
             let size: Int64 = JSON.intValue(c["size_kb"]).map { Int64($0) * 1024 } ?? Int64(JSON.intValue(c["size"]) ?? 0)
+            let defaultTick = allowed && (info.apps.contains(pid) || (pid == "carplay" && (media.contains(info.medium) || driveKindHint == "sd")))
             out.append(AppOption(id: pid, name: (c["name"] as? String) ?? pid, version: c["version"] as! String,
                                  sizeBytes: size, description: (c["description"] as? String) ?? "", entry: c,
                                  allowed: allowed, reason: reason,
-                                 selectedByDefault: allowed && (pid == "carplay" || info.apps.contains(pid)),
+                                 selectedByDefault: defaultTick,
                                  installedVersion: info.appVersions[pid]))
         }
         return out
@@ -454,7 +452,7 @@ final class Flow {
             enterError(t("err_title"), mapError(error), back: .insert, drive: d, info: info)
             return
         }
-        let options = buildAppOptions(info, core, apps)
+        let options = buildAppOptions(info, core, apps, driveKindHint: d.kindHint)
         locked {
             selectedDrive = d
             cardInfo = info
@@ -477,7 +475,7 @@ final class Flow {
             return
         }
         let sel = appOptions.filter { selectedAppIds.contains($0.id) }.map { $0.entry }
-        plan = Planner.make(info, sel, coreEntry, action: "install")
+        plan = Planner.make(info, sel, coreEntry, action: "install", driveKindHint: selectedDrive?.kindHint)
     }
 
     func toggleApp(_ id: String, _ selected: Bool) {
@@ -506,7 +504,14 @@ final class Flow {
         return locked {
             var s = CardSummary()
             guard let info = cardInfo else { return s }
-            s.title = info.kind == "map_card" ? t("card_title_map") : info.kind == "apps_card" ? t("card_title_apps_usb") : t("card_title_blank")
+            let kindHint = selectedDrive?.kindHint
+            if info.kind == "map_card" {
+                s.title = t("card_title_map")
+            } else if info.kind == "apps_card" {
+                s.title = kindHint == "sd" ? t("card_title_apps_sd") : kindHint == "usb" ? t("card_title_apps_usb") : t("card_title_apps_other")
+            } else {
+                s.title = kindHint == "sd" ? t("card_title_blank_sd") : t("card_title_blank")
+            }
             s.swLine = info.cardSwVersion.map { t("card_sw_line", ["sw": $0]) } ?? t("card_sw_unknown")
             let cr = info.carReport
             if let c = cr, c.status == "installed" {
@@ -522,7 +527,7 @@ final class Flow {
             } else {
                 s.onCardLine = t("card_on_card_none")
             }
-            if info.medium == "usb" { s.notes.append(t("card_usb_note")) }
+            if info.medium == "usb" { s.notes.append(Planner.nonMapMediaWarning(kindHint)) }
             if info.cardState == "disarming" { s.notes.append(t("card_interrupted_note")) }
             if info.kind == "map_card" && info.apps.isEmpty && cr?.status == "installed" {
                 s.notes.append(t("card_reinstall_note"))
@@ -537,8 +542,6 @@ final class Flow {
                 let j = p.blockers.joined(separator: " ").lowercased()
                 if j.contains("free space") {
                     s.blockerText = t("card_space_low")
-                } else if j.contains("usb") || j.contains("port") {
-                    s.blockerText = t("card_usb_note")
                 } else {
                     s.blockerText = t("refusal_card_body")
                 }
@@ -648,7 +651,7 @@ final class Flow {
         }
         let same = now.kind == info.kind && now.medium == info.medium && now.cardState == info.cardState
             && now.action == info.action && now.apps.sorted() == info.apps.sorted() && now.cardSwVersion == info.cardSwVersion
-        let again = Planner.make(now, p.packages, core, action: p.action)
+        let again = Planner.make(now, p.packages, core, action: p.action, driveKindHint: selectedDrive?.kindHint)
         if !same || !again.blockers.isEmpty || again.armAction != p.armAction {
             log("card_changed mount=\(info.mount) same=\(same) blockers=\(again.blockers) arm=\(again.armAction ?? "None") planned_arm=\(p.armAction ?? "None")")
             return false

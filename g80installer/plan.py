@@ -5,12 +5,16 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from ._platform import g80card
 from .recognize import CardInfo
+from .texts import t
 
 
-USB_CARPLAY_BLOCKER = (
-    "The map card is the best place for your apps. A USB stick works for games and other apps, "
-    "but not for CarPlay: your iPhone needs the USB port."
-)
+def non_map_media_warning(drive_kind_hint: Optional[str] = None) -> str:
+    """Warning for a target without OEM map files, tailored to SD, USB, or unknown."""
+    if drive_kind_hint == "sd":
+        return t("card_sd_note")
+    if drive_kind_hint == "usb":
+        return t("card_usb_note")
+    return t("card_other_media_note")
 
 
 @dataclass(frozen=True)
@@ -58,6 +62,7 @@ def make_plan(
     core_entry: Optional[Dict[str, Any]] = None,
     *,
     action: str = "install",
+    drive_kind_hint: Optional[str] = None,
 ) -> Plan:
     """Build an install or restore plan from card inspection and selected entries."""
     if action not in ("install", "restore"):
@@ -191,7 +196,7 @@ def make_plan(
             media = pkg.get("media") or ["sd", "usb"]
             if card_info.medium not in media:
                 if "sd" in media and card_info.medium == "usb":
-                    _add_unique(blockers, USB_CARPLAY_BLOCKER)
+                    _add_unique(warnings, non_map_media_warning(drive_kind_hint))
                 else:
                     _add_unique(
                         blockers,

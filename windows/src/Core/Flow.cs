@@ -281,7 +281,7 @@ namespace G80Apps
             bool same = now.Kind == was.Kind && now.Medium == was.Medium && now.CardState == was.CardState &&
                         now.Action == was.Action && string.Join(",", Py.Sorted(now.Apps)) == string.Join(",", Py.Sorted(was.Apps)) &&
                         now.CardSwVersion == was.CardSwVersion;
-            Plan again = Planner.Make(now, job.Plan.Packages, job.Core, job.Plan.Action);
+            Plan again = Planner.Make(now, job.Plan.Packages, job.Core, job.Plan.Action, SelectedDrive != null ? SelectedDrive.KindHint : null);
             if (!same || again.Blockers.Count > 0 || again.ArmAction != job.Plan.ArmAction)
             {
                 Log("card_changed mount=" + was.Mount + " same=" + same + " blockers=" + string.Join("; ", again.Blockers) +
@@ -514,7 +514,7 @@ namespace G80Apps
         }
 
         // feature: card.app_list
-        List<AppOption> BuildAppOptions(CardInfo info, Dictionary<string, object> core, List<Dictionary<string, object>> all)
+        List<AppOption> BuildAppOptions(CardInfo info, Dictionary<string, object> core, List<Dictionary<string, object>> all, string driveKindHint)
         {
             string effective = Json.Str(core, "version");
             if (effective == null && info.CarReport != null && !string.IsNullOrEmpty(info.CarReport.LauncherVersion))
@@ -566,12 +566,7 @@ namespace G80Apps
                 List<string> media = Planner.Media(chosen);
                 AppOption a = new AppOption();
                 a.Allowed = true;
-                if (!media.Contains(info.Medium))
-                {
-                    a.Allowed = false;
-                    a.Reason = T("card_app_reason_usb");
-                }
-                else if (coreReason != null)
+                if (coreReason != null)
                 {
                     a.Allowed = false;
                     a.Reason = coreReason;
@@ -583,7 +578,7 @@ namespace G80Apps
                 a.SizeBytes = kb != null ? kb.Value * 1024 : (Json.IntValue(Json.Get(chosen, "size")) ?? 0);
                 a.Description = Json.Str(chosen, "description") ?? "";
                 a.Entry = chosen;
-                a.SelectedByDefault = a.Allowed && (pid == "carplay" || info.Apps.Contains(pid));
+                a.SelectedByDefault = a.Allowed && (info.Apps.Contains(pid) || (pid == "carplay" && (media.Contains(info.Medium) || driveKindHint == "sd")));
                 string iv;
                 a.InstalledVersion = info.AppVersions.TryGetValue(pid, out iv) ? iv : null;
                 o.Add(a);
@@ -633,7 +628,7 @@ namespace G80Apps
                 EnterError(T("err_title"), MapError(e, ""), FlowState.Insert, d, info);
                 return;
             }
-            List<AppOption> options = BuildAppOptions(info, cat.Core, cat.Apps);
+            List<AppOption> options = BuildAppOptions(info, cat.Core, cat.Apps, d.KindHint);
             lock (gate)
             {
                 SelectedDrive = d;
@@ -662,7 +657,7 @@ namespace G80Apps
             }
             List<Dictionary<string, object>> sel = new List<Dictionary<string, object>>();
             foreach (AppOption o in AppOptions) if (SelectedAppIds.Contains(o.Id)) sel.Add(o.Entry);
-            Plan = Planner.Make(CardInfo, sel, CoreEntry, "install");
+            Plan = Planner.Make(CardInfo, sel, CoreEntry, "install", SelectedDrive != null ? SelectedDrive.KindHint : null);
         }
 
         public void ToggleApp(string id, bool selected)
@@ -705,7 +700,11 @@ namespace G80Apps
                 CardSummary s = new CardSummary();
                 CardInfo info = CardInfo;
                 if (info == null) return s;
-                s.Title = info.Kind == "map_card" ? T("card_title_map") : info.Kind == "apps_card" ? T("card_title_apps_usb") : T("card_title_blank");
+                string kindHint = SelectedDrive != null ? SelectedDrive.KindHint : null;
+                if (info.Kind == "map_card") s.Title = T("card_title_map");
+                else if (info.Kind == "apps_card")
+                    s.Title = kindHint == "sd" ? T("card_title_apps_sd") : kindHint == "usb" ? T("card_title_apps_usb") : T("card_title_apps_other");
+                else s.Title = kindHint == "sd" ? T("card_title_blank_sd") : T("card_title_blank");
                 s.SwLine = info.CardSwVersion != null ? T("card_sw_line", "sw", info.CardSwVersion) : T("card_sw_unknown");
                 CarReport cr = info.CarReport;
                 if (cr != null && cr.Status == "installed") s.CarLine = T("card_car_installed", "ver", cr.LauncherVersion ?? cr.ShellVersion ?? "");
@@ -726,7 +725,7 @@ namespace G80Apps
                 {
                     s.OnCardLine = T("card_on_card_none");
                 }
-                if (info.Medium == "usb") s.Notes.Add(T("card_usb_note"));
+                if (info.Medium == "usb") s.Notes.Add(Planner.NonMapMediaWarning(kindHint));
                 if (info.CardState == "disarming") s.Notes.Add(T("card_interrupted_note"));
                 if (info.Kind == "map_card" && info.Apps.Count == 0 && cr != null && cr.Status == "installed") s.Notes.Add(T("card_reinstall_note"));
                 string w = SoftwareWarningText();
@@ -744,7 +743,6 @@ namespace G80Apps
                 {
                     string j = string.Join(" ", Plan.Blockers).ToLowerInvariant();
                     if (j.Contains("free space")) s.BlockerText = T("card_space_low");
-                    else if (j.Contains("usb") || j.Contains("port")) s.BlockerText = T("card_usb_note");
                     else s.BlockerText = T("refusal_card_body");
                 }
                 s.CanContinue = SelectedAppIds.Count > 0 && Plan != null && Plan.Blockers.Count == 0;

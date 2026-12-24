@@ -153,24 +153,53 @@ namespace G80Apps.Tests
             }
             flow.Back();
 
-            t.Section("flow: blank USB stick");
+            t.Section("flow: blank USB stick and blank SD card");
             r = Make(env, "usb", "USB_STICK", null, null);
             flow = r.Flow;
             card = r.Card;
             flow.NextFromWelcome(true, false);
             s = flow.GetCardSummary();
             t.Eq(s.Title, T_("card_title_blank"), "called a USB stick or blank card");
-            t.True(s.Notes.Contains(T_("card_usb_note")), "the USB note is shown");
+            t.True(s.Notes.Contains(T_("card_usb_note")), "the USB warning is shown");
             AppOption cp = Opt(flow, "carplay");
-            t.True(cp != null && !cp.Allowed && cp.Reason == T_("card_app_reason_usb"), "CarPlay greyed: needs the map card");
-            t.True(flow.SelectedAppIds.Count == 0, "nothing ticked");
+            t.True(cp != null && cp.Allowed && cp.Reason == null, "CarPlay allowed on USB with a warning");
+            t.True(flow.SelectedAppIds.Count == 0, "nothing ticked by default on USB");
             t.Eq(s.BlockerText, T_("card_select_one"), "asks to tick an app");
             flow.ToggleApp("carplay", true);
-            t.True(flow.SelectedAppIds.Count == 0, "CarPlay cannot be ticked");
+            t.True(flow.SelectedAppIds.Contains("carplay"), "CarPlay can be ticked");
+            t.Eq(flow.Plan.Blockers.Count, 0, "no blocker when CarPlay is ticked on USB");
+            t.True(flow.Plan.Warnings.Contains(T_("card_usb_note")), "USB warning recorded in plan");
             flow.ToggleApp("q20", true);
             t.True(flow.StartInstall(false), "Install starts");
             t.Ok(flow.State == FlowState.Done, "done", flow.ErrorMessage);
             t.True(FS.IsFile(FS.Join(card, ".lge.upgrade.xml")) && FS.IsFile(FS.Join(card, Card.DefaultVerName)), "root files from the templates");
+
+            string sdCard = env.Scratch("blank_sd_card");
+            Flow sdFlow = new Flow(env.Scratch("blank_sd_cfg"), delegate
+            {
+                Drive d = new Drive();
+                d.Mount = sdCard;
+                d.Label = "BLANK_SD";
+                d.Fs = "FAT32";
+                d.SizeBytes = 32000000000L;
+                d.FreeBytes = 30000000000L;
+                d.Device = "E:\\";
+                d.KindHint = "sd";
+                return new List<Drive> { d };
+            }, delegate (string m) { }, FS.Join(env.Spec, "vectors", "source"), delegate { return "2026-12-17"; });
+            sdFlow.NextFromWelcome(true, false);
+            CardSummary sdSummary = sdFlow.GetCardSummary();
+            t.Eq(sdSummary.Title, T_("card_title_blank_sd"), "blank SD card uses SD title");
+            t.True(sdSummary.Notes.Contains(T_("card_sd_note")), "SD warning is shown");
+            t.True(sdFlow.SelectedAppIds.Contains("carplay"), "CarPlay ticked by default on SD card");
+            t.True(sdSummary.CanContinue && sdFlow.Plan.Blockers.Count == 0, "Continue enabled on blank SD card");
+            t.True(sdFlow.Plan.Warnings.Contains(T_("card_sd_note")), "SD warning recorded in plan");
+            t.True(sdFlow.StartInstall(false), "Install on blank SD card starts");
+            t.Ok(sdFlow.State == FlowState.Done, "blank SD card install done", sdFlow.ErrorMessage);
+            sdFlow.StartOver();
+            sdFlow.NextFromWelcome(true, false);
+            t.Eq(sdFlow.GetCardSummary().Title, T_("card_title_apps_sd"), "apps SD card uses SD title");
+            t.True(sdFlow.GetCardSummary().Notes.Contains(T_("card_sd_note")), "apps SD card keeps SD warning");
 
             t.Section("flow: an empty source (the owner's published source before any release is listed)");
             EmptySource(t, env, mapCard);

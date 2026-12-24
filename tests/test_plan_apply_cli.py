@@ -15,8 +15,9 @@ from tests.helpers import build_local_signed_source, make_synthetic_map_card
 from g80installer._platform import g80card
 from g80installer.apply import ApplyError, apply, verify_written_files
 from g80installer.cli import main as cli_main
-from g80installer.plan import USB_CARPLAY_BLOCKER, make_plan
+from g80installer.plan import make_plan, non_map_media_warning
 from g80installer.recognize import CarReport, inspect
+from g80installer.texts import t
 
 
 class TestPlanApplyAndCLI(unittest.TestCase):
@@ -36,14 +37,24 @@ class TestPlanApplyAndCLI(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_plan_rules_usb_blocker_version_warning_arm_when_needed_and_free_space(self):
-        # 1. SD-only CarPlay blocked on USB medium, q20 allowed.
+        # 1. SD-only CarPlay is allowed on non-map targets with a media-kind warning (never blocked).
         usb_dir = self.tmp / "usb_stick"
         usb_dir.mkdir()
         usb_info = inspect(usb_dir)
-        plan_usb_cp = make_plan(usb_info, [self.cp_entry], self.core_entry)
-        self.assertIn(USB_CARPLAY_BLOCKER, plan_usb_cp.blockers)
+        plan_sd_cp = make_plan(usb_info, [self.cp_entry], self.core_entry, drive_kind_hint="sd")
+        self.assertEqual(plan_sd_cp.blockers, [])
+        self.assertIn(t("card_sd_note"), plan_sd_cp.warnings)
+        self.assertEqual(non_map_media_warning("sd"), t("card_sd_note"))
 
-        plan_usb_q20 = make_plan(usb_info, [self.q20_entry], self.core_entry)
+        plan_usb_cp = make_plan(usb_info, [self.cp_entry], self.core_entry, drive_kind_hint="usb")
+        self.assertEqual(plan_usb_cp.blockers, [])
+        self.assertIn(t("card_usb_note"), plan_usb_cp.warnings)
+
+        plan_unknown_cp = make_plan(usb_info, [self.cp_entry], self.core_entry)
+        self.assertEqual(plan_unknown_cp.blockers, [])
+        self.assertIn(t("card_other_media_note"), plan_unknown_cp.warnings)
+
+        plan_usb_q20 = make_plan(usb_info, [self.q20_entry], self.core_entry, drive_kind_hint="usb")
         self.assertEqual(plan_usb_q20.blockers, [])
         self.assertEqual(plan_usb_q20.arm_action, "install")
 

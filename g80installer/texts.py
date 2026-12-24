@@ -27,7 +27,7 @@ TEXTS: Dict[str, str] = {
         "This puts Apple CarPlay on a 2017-2020 Genesis G80 with the 9.2-inch screen."
     ),
     "welcome_hint": (
-        "You will need the map SD card from your car, or a blank USB stick for other apps."
+        "You will need the map SD card from your car, or another SD card or USB stick."
     ),
     # Insert card screen
     "insert_title": "Put your card in this computer",
@@ -43,7 +43,10 @@ TEXTS: Dict[str, str] = {
     "insert_loading": "Reading your card and checking available apps...",
     # Card found screen
     "card_title_map": "Genesis G80 map card found",
+    "card_title_apps_sd": "G80 Apps SD card found",
     "card_title_apps_usb": "G80 Apps USB stick found",
+    "card_title_apps_other": "G80 Apps card or USB stick found",
+    "card_title_blank_sd": "Blank SD card found",
     "card_title_blank": "USB stick or blank card found",
     "card_sw_line": "Car map software: {sw}",
     "card_sw_unknown": "Car map software: unknown",
@@ -52,9 +55,17 @@ TEXTS: Dict[str, str] = {
     "card_car_none": "In your car now: not set up yet",
     "card_on_card_apps": "On this card now: {apps}",
     "card_on_card_none": "On this card now: no apps yet",
+    "card_sd_note": (
+        "This looks like an SD card without map files. CarPlay can run from it, "
+        "but built-in maps won't work while this card is in the car."
+    ),
     "card_usb_note": (
-        "The map card is the best place for your apps. A USB stick works for games and "
-        "other apps, but not for CarPlay: your iPhone needs the USB port."
+        "This looks like a USB stick. CarPlay won't work from a USB port "
+        "(your iPhone needs it). If this is an SD card in a reader, it will work."
+    ),
+    "card_other_media_note": (
+        "This is not a map card. CarPlay needs an SD card (your iPhone uses the "
+        "USB port), and built-in maps won't work without the map card."
     ),
     "card_sw_warning": (
         "Your car's software is {sw}; this was tested on {tested}. "
@@ -74,7 +85,6 @@ TEXTS: Dict[str, str] = {
     "card_update_system_name": "G80 Apps system",
     "card_updates_nudge": "Update this card, then put it in the car to get the newer versions.",
     "btn_update_card": "Update this card",
-    "card_app_reason_usb": "Needs your map SD card (your iPhone uses the USB port)",
     "card_app_reason_core": "Needs system update {req}",
     "card_space_line": "Space needed: {need} of {free} free",
     "card_space_low": "Not enough room on this card. Uncheck an app or free up space.",

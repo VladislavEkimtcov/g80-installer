@@ -120,7 +120,7 @@ class TestTextsAndFlow(unittest.TestCase):
             g80card.card_state(self.drives_root / "GENESIS_SD")["apps"], ["carplay"]
         )
 
-    def test_blank_usb_stick_greys_out_carplay_with_usb_note(self):
+    def test_blank_usb_stick_allows_carplay_with_usb_warning(self):
         stick = self.drives_root / "USB_STICK"
         stick.mkdir()
 
@@ -129,24 +129,77 @@ class TestTextsAndFlow(unittest.TestCase):
         self.assertEqual(flow.state, "card")
 
         summary = flow.card_summary()
+        self.assertEqual(summary["title"], TEXTS["card_title_blank"])
         self.assertIn(TEXTS["card_usb_note"], summary["notes"])
 
         by_id = {opt.id: opt for opt in flow.app_options}
-        self.assertFalse(by_id["carplay"].allowed)
+        self.assertTrue(by_id["carplay"].allowed)
+        self.assertIsNone(by_id["carplay"].reason)
         self.assertFalse(by_id["carplay"].selected_by_default)
-        self.assertIn("USB", by_id["carplay"].reason or "")
         self.assertTrue(by_id["q20"].allowed)
 
-        # Selecting carplay must be ignored because it is not allowed on USB.
+        # CarPlay is not ticked by default on USB, but can be ticked with a warning.
         flow.toggle_app("carplay", True)
-        self.assertNotIn("carplay", flow.selected_app_ids)
-
-        # Selecting q20 works and prepares the stick.
-        flow.toggle_app("q20", True)
+        self.assertIn("carplay", flow.selected_app_ids)
+        self.assertEqual(flow.plan.blockers, [])
+        self.assertIn(TEXTS["card_usb_note"], flow.plan.warnings)
         self.assertTrue(flow.card_summary()["can_continue"])
+
+        flow.toggle_app("q20", True)
         flow.start_install(background=False)
         self.assertEqual(flow.state, "done")
         self.assertEqual(flow.done_message, TEXTS["done_update_needed"])
+
+    def test_blank_and_apps_sd_card_allows_carplay_with_sd_warning(self):
+        from g80installer.drives import Drive
+
+        sd_card = self.drives_root / "BLANK_SD"
+        sd_card.mkdir()
+
+        def _sd_drive():
+            return [
+                Drive(
+                    mount=str(sd_card),
+                    label="BLANK_SD",
+                    fs="FAT32",
+                    size_bytes=32_000_000_000,
+                    free_bytes=30_000_000_000,
+                    device="/dev/disk4s1",
+                    kind_hint="sd",
+                )
+            ]
+
+        flow = Flow(
+            config_dir=self.cfg,
+            list_drives_fn=_sd_drive,
+            eject_fn=make_fake_eject(config_dir=self.cfg, log_sink=self.eject_logs),
+            today_fn=lambda: "2026-12-14",
+        )
+        flow.next_from_welcome(background=False)
+        self.assertEqual(flow.state, "card")
+
+        summary = flow.card_summary()
+        self.assertEqual(summary["title"], TEXTS["card_title_blank_sd"])
+        self.assertIn(TEXTS["card_sd_note"], summary["notes"])
+        self.assertTrue(summary["can_continue"])
+
+        by_id = {opt.id: opt for opt in flow.app_options}
+        self.assertTrue(by_id["carplay"].allowed)
+        self.assertTrue(by_id["carplay"].selected_by_default)
+        self.assertEqual(flow.plan.blockers, [])
+        self.assertIn(TEXTS["card_sd_note"], flow.plan.warnings)
+
+        flow.toggle_app("q20", True)
+        flow.start_install(background=False)
+        self.assertEqual(flow.state, "done")
+        self.assertEqual(g80card.card_state(sd_card)["apps"], ["carplay", "q20"])
+
+        # Re-inserting that non-map SD card shows the SD apps title and warning.
+        flow.start_over()
+        flow.next_from_welcome(background=False)
+        summary2 = flow.card_summary()
+        self.assertEqual(summary2["title"], TEXTS["card_title_apps_sd"])
+        self.assertIn(TEXTS["card_sd_note"], summary2["notes"])
 
     def test_armed_card_with_uptodate_car_report_skips_update_needed(self):
         card = make_synthetic_map_card(self.drives_root / "ARMED_SD")

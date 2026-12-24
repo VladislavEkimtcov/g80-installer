@@ -15,7 +15,11 @@ struct Plan {
 
 // feature: plan.version_gate, plan.space
 enum Planner {
-    static let usbCarplayBlocker = "The map card is the best place for your apps. A USB stick works for games and other apps, but not for CarPlay: your iPhone needs the USB port."
+    static func nonMapMediaWarning(_ driveKindHint: String? = nil) -> String {
+        if driveKindHint == "sd" { return t("card_sd_note") }
+        if driveKindHint == "usb" { return t("card_usb_note") }
+        return t("card_other_media_note")
+    }
 
     static func entryWriteBytes(_ e: Meta) -> Int64 {
         if let kb = JSON.intValue(e["size_kb"]) {
@@ -38,7 +42,8 @@ enum Planner {
         return try? Semver.parse(s)
     }
 
-    static func make(_ info: CardInfo, _ selected: [Meta], _ core: Meta?, action: String = "install") -> Plan {
+    static func make(_ info: CardInfo, _ selected: [Meta], _ core: Meta?, action: String = "install",
+                     driveKindHint: String? = nil) -> Plan {
         var warnings: [String] = []
         var blockers: [String] = []
         var summary: [String] = []
@@ -120,7 +125,7 @@ enum Planner {
                 let media = (pkg["media"] as? [String]).flatMap { $0.isEmpty ? nil : $0 } ?? ["sd", "usb"]
                 if !media.contains(info.medium) {
                     if media.contains("sd") && info.medium == "usb" {
-                        add(&blockers, usbCarplayBlocker)
+                        add(&warnings, nonMapMediaWarning(driveKindHint))
                     } else {
                         add(&blockers, "Package \(pid) is not supported on medium '\(info.medium)'.")
                     }

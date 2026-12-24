@@ -29,7 +29,8 @@ enum Drives {
         let keys = [kDADiskDescriptionDeviceProtocolKey, kDADiskDescriptionMediaNameKey,
                     kDADiskDescriptionDeviceModelKey, kDADiskDescriptionDevicePathKey].map { $0 as String }
         let tokens = keys.map { "\(desc[$0] ?? "")" }.joined(separator: " ").lowercased()
-        if tokens.contains("secure digital") || tokens.contains("card reader") || regexMatches("\\bsd\\b", tokens) {
+        if tokens.contains("secure digital") || tokens.contains("card reader")
+            || regexMatches("\\b(?:sd|sdhc|sdxc|microsd|mmc)\\b", tokens) {
             return "sd"
         }
         if tokens.contains("usb") {

@@ -20,7 +20,7 @@ from ._platform import g80card, get_config_dir
 from .apply import ApplyError, ApplyReport, _write_log, apply, get_log_path
 from .download import DownloadError, get as download_get
 from .drives import Drive, DriveError, eject, list_drives
-from .plan import Plan, make_plan
+from .plan import Plan, make_plan, non_map_media_warning
 from .recognize import CardInfo, RecognizeError, inspect
 from .sources import (
     DEFAULT_SOURCE_URL,
@@ -358,7 +358,13 @@ class Flow:
             return False
         same = (now.kind, now.medium, now.card_state, now.action, sorted(now.apps), now.card_sw_version) == (
             info.kind, info.medium, info.card_state, info.action, sorted(info.apps), info.card_sw_version)
-        again = make_plan(now, plan_to_run.packages, core_entry, action=plan_to_run.action)
+        again = make_plan(
+            now,
+            plan_to_run.packages,
+            core_entry,
+            action=plan_to_run.action,
+            drive_kind_hint=self.selected_drive.kind_hint if self.selected_drive is not None else None,
+        )
         if not same or again.blockers or again.arm_action != plan_to_run.arm_action:
             self._log(f"card_changed mount={info.mount} same={same} blockers={again.blockers} "
                       f"arm={again.arm_action} planned_arm={plan_to_run.arm_action}")
@@ -533,6 +539,8 @@ class Flow:
         card_info: CardInfo,
         core_entry: Optional[Dict[str, Any]],
         all_apps: List[Dict[str, Any]],
+        *,
+        drive_kind_hint: Optional[str] = None,
     ) -> List[AppOption]:
         if core_entry is not None:
             effective_core = str(core_entry["version"])
@@ -578,18 +586,19 @@ class Flow:
             media = chosen.get("media") or ["sd", "usb"]
             allowed = True
             reason: Optional[str] = None
-            if card_info.medium not in media:
-                allowed = False
-                if "sd" in media and card_info.medium == "usb":
-                    reason = t("card_app_reason_usb")
-                else:
-                    reason = t("card_app_reason_usb")
-            elif core_reason is not None:
+            if core_reason is not None:
                 allowed = False
                 reason = core_reason
 
             default_tick = bool(
-                allowed and (pid == "carplay" or pid in card_info.apps)
+                allowed
+                and (
+                    pid in card_info.apps
+                    or (
+                        pid == "carplay"
+                        and (card_info.medium in media or drive_kind_hint == "sd")
+                    )
+                )
             )
             options.append(
                 AppOption(
@@ -658,7 +667,9 @@ class Flow:
             )
             return
 
-        options = self._build_app_options(info, core_entry, all_apps)
+        options = self._build_app_options(
+            info, core_entry, all_apps, drive_kind_hint=drive.kind_hint
+        )
         default_selected = {opt.id for opt in options if opt.selected_by_default}
 
         with self._lock:
@@ -687,6 +698,7 @@ class Flow:
             selected_entries,
             self.core_entry,
             action="install",
+            drive_kind_hint=self.selected_drive.kind_hint if self.selected_drive is not None else None,
         )
 
     def toggle_app(self, app_id: str, selected: bool) -> None:
@@ -717,12 +729,18 @@ class Flow:
         if info is None:
             return {}
 
+        kind_hint = self.selected_drive.kind_hint if self.selected_drive is not None else None
         if info.kind == "map_card":
             title = t("card_title_map")
         elif info.kind == "apps_card":
-            title = t("card_title_apps_usb")
+            if kind_hint == "sd":
+                title = t("card_title_apps_sd")
+            elif kind_hint == "usb":
+                title = t("card_title_apps_usb")
+            else:
+                title = t("card_title_apps_other")
         else:
-            title = t("card_title_blank")
+            title = t("card_title_blank_sd") if kind_hint == "sd" else t("card_title_blank")
 
         sw_line = (
             t("card_sw_line", sw=info.card_sw_version)
@@ -748,7 +766,7 @@ class Flow:
 
         notes: List[str] = []
         if info.medium == "usb":
-            notes.append(t("card_usb_note"))
+            notes.append(non_map_media_warning(kind_hint))
         if info.card_state == "disarming":
             notes.append(t("card_interrupted_note"))
         if (
@@ -779,8 +797,6 @@ class Flow:
             joined = " ".join(self.plan.blockers).lower()
             if "free space" in joined:
                 blocker_text = t("card_space_low")
-            elif "usb" in joined or "port" in joined:
-                blocker_text = t("card_usb_note")
             else:
                 blocker_text = t("refusal_card_body")
 
