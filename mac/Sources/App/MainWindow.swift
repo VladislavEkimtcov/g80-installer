@@ -91,6 +91,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         sep.translatesAutoresizingMaskIntoConstraints = false
 
         bottomBar.orientation = .horizontal
+        bottomBar.alignment = .centerY
         bottomBar.spacing = 12
         bottomBar.translatesAutoresizingMaskIntoConstraints = false
 
@@ -223,7 +224,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         return r
     }
 
-    private func bottom(back: (String, () -> Void)?, extras: [(String, () -> Void)] = [], primary: (String, Bool, () -> Void)?) {
+    private func bottom(back: (String, () -> Void)?, extras: [(String, () -> Void)] = [],
+                        rightExtras: [NSView] = [], primary: (String, Bool, () -> Void)?) {
         for v in bottomBar.arrangedSubviews {
             bottomBar.removeArrangedSubview(v)
             v.removeFromSuperview()
@@ -237,6 +239,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         bottomBar.addArrangedSubview(spacer)
+        for v in rightExtras {
+            bottomBar.addArrangedSubview(v)
+        }
         if let p = primary {
             let b = button(p.0, primary: true, action: p.2)
             b.isEnabled = p.1
@@ -353,7 +358,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     private func renderCard() {
         let s = flow.cardSummary()
+        // feature: card.eject_option
+        let ejectBox = ClosureButton(checkboxWithTitle: t("card_eject_after_install")) { [weak self] sender in
+            self?.flow.setEjectAfterInstall(sender.state == .on)
+        }
+        ejectBox.font = MainWindowController.bodyFont
+        ejectBox.state = flow.ejectAfterInstall ? .on : .off
+        ejectBox.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         bottom(back: (t("btn_back"), { [weak self] in self?.flow.back() }),
+               rightExtras: [ejectBox],
                primary: (s.primaryText.isEmpty ? t("btn_continue") : s.primaryText, s.canContinue,
                          { [weak self] in self?.flow.startInstall(background: true) }))
         label(s.title, MainWindowController.titleFont, bottom: 12)

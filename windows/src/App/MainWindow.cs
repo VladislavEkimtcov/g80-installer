@@ -196,6 +196,11 @@ namespace G80Apps.App
 
         void Bottom(Item back, List<Item> extras, Item primary, bool primaryEnabled)
         {
+            Bottom(back, extras, null, primary, primaryEnabled);
+        }
+
+        void Bottom(Item back, List<Item> extras, FrameworkElement rightExtra, Item primary, bool primaryEnabled)
+        {
             bottomBar.Children.Clear();
             if (back != null) Dock(MakeButton(back.Title, false, back.Act), System.Windows.Controls.Dock.Left);
             if (extras != null) foreach (Item e in extras) Dock(MakeButton(e.Title, false, e.Act), System.Windows.Controls.Dock.Left);
@@ -204,6 +209,13 @@ namespace G80Apps.App
                 Button b = MakeButton(primary.Title, true, primary.Act);
                 b.IsEnabled = primaryEnabled;
                 Dock(b, System.Windows.Controls.Dock.Right);
+            }
+            if (rightExtra != null)
+            {
+                DockPanel.SetDock(rightExtra, System.Windows.Controls.Dock.Right);
+                rightExtra.VerticalAlignment = VerticalAlignment.Center;
+                rightExtra.Margin = new Thickness(12, 0, 12, 0);
+                bottomBar.Children.Add(rightExtra);
             }
         }
 
@@ -354,7 +366,11 @@ namespace G80Apps.App
         void RenderCard()
         {
             CardSummary s = Flow.GetCardSummary();
-            Bottom(new Item(T("btn_back"), delegate { Flow.Back(); }), null,
+            // feature: card.eject_option
+            CheckBox ejectCb = BigCheck(T("card_eject_after_install"));
+            ejectCb.IsChecked = Flow.EjectAfterInstall;
+            ejectCb.Click += delegate { Flow.SetEjectAfterInstall(ejectCb.IsChecked == true); };
+            Bottom(new Item(T("btn_back"), delegate { Flow.Back(); }), null, ejectCb,
                    new Item(string.IsNullOrEmpty(s.PrimaryText) ? T("btn_continue") : s.PrimaryText, delegate { Flow.StartInstall(true); }), s.CanContinue);
             Title1(s.Title, 0, 12);
             Label(s.SwLine, BodySize, false, 0, 4, 0, null);

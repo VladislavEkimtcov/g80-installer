@@ -259,6 +259,7 @@ class Flow:
         self._pkg_local_dirs: Dict[Tuple[str, str], Optional[Path]] = {}
 
         # Preparing & done state
+        self.eject_after_install: bool = True
         self.preparing_action: str = "install"  # "install" | "restore"
         self.progress_fraction: float = 0.0
         self.progress_text: str = ""
@@ -851,6 +852,11 @@ class Flow:
 
     # --- Install / Remove (Preparing -> Done) ---
 
+    # feature: card.eject_option
+    def set_eject_after_install(self, enabled: bool) -> None:
+        with self._lock:
+            self.eject_after_install = bool(enabled)
+
     def start_install(self, *, background: bool = True) -> bool:
         with self._lock:
             if self.state != "card" or self.card_info is None:
@@ -861,6 +867,7 @@ class Flow:
             plan_to_run = self.plan
             info = self.card_info
             core_entry = self.core_entry
+            eject_after = self.eject_after_install
             self.preparing_action = "install"
             self.progress_fraction = 0.05
             self.progress_text = t("prep_step_check")
@@ -870,7 +877,7 @@ class Flow:
             self.state = "preparing"
         self._emit("state_changed", state="preparing")
         self._run_task(
-            lambda: self._run_prepare(plan_to_run, info, core_entry),
+            lambda: self._run_prepare(plan_to_run, info, core_entry, eject_after=eject_after),
             background=background,
         )
         return True
@@ -882,6 +889,7 @@ class Flow:
                 return False
             info = self.card_info
             core_entry = self.core_entry
+            eject_after = self.eject_after_install
             restore_plan = make_plan(info, [], core_entry, action="restore")
             if restore_plan.blockers:
                 self._enter_error(
@@ -901,7 +909,7 @@ class Flow:
             self.state = "preparing"
         self._emit("state_changed", state="preparing")
         self._run_task(
-            lambda: self._run_prepare(restore_plan, info, core_entry),
+            lambda: self._run_prepare(restore_plan, info, core_entry, eject_after=eject_after),
             background=background,
         )
         return True
@@ -917,6 +925,8 @@ class Flow:
         plan_to_run: Plan,
         info: CardInfo,
         core_entry: Optional[Dict[str, Any]],
+        *,
+        eject_after: bool = True,
     ) -> None:
         cache_dir = self.config_dir / "cache"
         pkg_paths: Dict[str, Path] = {}
@@ -1007,13 +1017,16 @@ class Flow:
             )
             return
 
-        self._set_progress(0.95, t("prep_step_eject"))
         eject_warn: Optional[str] = None
-        try:
-            self._eject_fn(info.mount)
-        except Exception as exc:  # noqa: BLE001 - the card is written and checked: any failure here is a warning
-            self._log(f"eject_failed mount={info.mount} error={exc}")
-            eject_warn = t("done_eject_warning")
+        if eject_after:
+            self._set_progress(0.95, t("prep_step_eject"))
+            try:
+                self._eject_fn(info.mount)
+            except Exception as exc:  # noqa: BLE001 - the card is written and checked: any failure here is a warning
+                self._log(f"eject_failed mount={info.mount} error={exc}")
+                eject_warn = t("done_eject_warning")
+        else:
+            self._log(f"eject_skipped mount={info.mount}")
 
         # feature: flow.done
         # What the car will do with this card: an armed card brings up the update offer (also one armed by an

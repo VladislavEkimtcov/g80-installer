@@ -43,6 +43,7 @@ class G80App:
         self._source_url_var = tk.StringVar()
         self._source_trust_var = tk.BooleanVar(value=False)
         self._app_vars: Dict[str, tk.BooleanVar] = {}
+        self._eject_after_install_var = tk.BooleanVar(value=self.flow.eject_after_install)
         self._report_status_var = tk.StringVar()
 
         self._configure_window()
@@ -425,7 +426,7 @@ class G80App:
 
     def _render_card(self) -> None:
         summary = self.flow.card_summary()
-        self._build_bottom_bar_order(
+        bar = self._build_bottom_bar_order(
             back_cmd=self.flow.back,
             back_text=t("btn_back"),
             primary_text=summary.get("primary_text") or t("btn_continue"),
@@ -433,6 +434,17 @@ class G80App:
             primary_enabled=bool(summary.get("can_continue")),
             extra_left=None,
         )
+        # feature: card.eject_option
+        self._eject_after_install_var.set(self.flow.eject_after_install)
+        ttk.Checkbutton(
+            bar,
+            text=t("card_eject_after_install"),
+            variable=self._eject_after_install_var,
+            style="G80.TCheckbutton",
+            command=lambda: self.flow.set_eject_after_install(
+                bool(self._eject_after_install_var.get())
+            ),
+        ).pack(side="right", padx=(0, 18))
 
         body = self._make_scrollable_body()
         self._add_label(body, summary.get("title", ""), style="Title.TLabel", pady=(0, 12))

@@ -302,6 +302,37 @@ namespace G80Apps.Tests
             t.Ok(flow.State == FlowState.Done, "done", flow.ErrorMessage);
             lock (events) t.True(events.Contains("progress") && events.Contains("state_changed"), "progress and state events reach the window");
 
+            t.Section("flow: eject after install checkbox");
+            r = Make(env, "noeject", "GENESIS_SD", mapCard, null);
+            flow = r.Flow;
+            t.True(flow.EjectAfterInstall, "eject after install is checked by default");
+            flow.NextFromWelcome(true, false);
+            flow.SetEjectAfterInstall(false);
+            t.False(flow.EjectAfterInstall, "can be unchecked");
+            bool sawEjectStep = false;
+            flow.OnEvent = delegate (FlowEvent ev)
+            {
+                object txt;
+                if (ev.Kind == "progress" && ev.Data.TryGetValue("text", out txt) && (txt as string) == T_("prep_step_eject"))
+                    sawEjectStep = true;
+            };
+            t.True(flow.StartInstall(false), "Install starts without eject");
+            t.True(flow.State == FlowState.Done, "done without eject");
+            t.Eq(r.Ejected.Count, 0, "not ejected when unchecked");
+            t.Eq(flow.EjectWarning, null, "no eject warning when skipped");
+            t.False(sawEjectStep, "no eject progress step when skipped");
+            flow.StartOver();
+            t.False(flow.EjectAfterInstall, "stays unchecked across Start over");
+            flow.NextFromWelcome(true, false);
+            t.True(flow.StartRemove(false), "Remove starts without eject");
+            t.True(flow.State == FlowState.Done, "remove done without eject");
+            t.Eq(r.Ejected.Count, 0, "remove does not eject when unchecked");
+            flow.SetEjectAfterInstall(true);
+            flow.StartOver();
+            flow.NextFromWelcome(true, false);
+            t.True(flow.StartInstall(false), "Install starts with eject re-enabled");
+            t.Eq(r.Ejected, new List<string> { r.Card }, "ejected once when checked again");
+
             t.Section("flow: sources (TOFU)");
             string cfgOnly = env.Scratch("flow_sources");
             Flow sf = new Flow(cfgOnly, delegate { return new List<Drive>(); }, delegate (string m) { }, null, delegate { return "2026-12-17"; });

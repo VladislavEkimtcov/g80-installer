@@ -120,6 +120,7 @@ final class Flow {
     private(set) var plan: Plan?
     private var pkgLocalDirs: [String: String?] = [:]
 
+    private(set) var ejectAfterInstall = true
     private(set) var preparingAction = "install"
     private(set) var progressFraction = 0.0
     private(set) var progressText = ""
@@ -579,9 +580,14 @@ final class Flow {
 
     // MARK: install / remove
 
+    // feature: card.eject_option
+    func setEjectAfterInstall(_ enabled: Bool) {
+        locked { ejectAfterInstall = enabled }
+    }
+
     @discardableResult
     func startInstall(background: Bool = true) -> Bool {
-        let job: (Plan, CardInfo, Meta?)? = locked {
+        let job: (Plan, CardInfo, Meta?, Bool)? = locked {
             guard state == .card, let info = cardInfo else { return nil }
             recomputePlan()
             guard !selectedAppIds.isEmpty, let p = plan, p.blockers.isEmpty else { return nil }
@@ -592,11 +598,11 @@ final class Flow {
             doneMessage = ""
             ejectWarning = nil
             state = .preparing
-            return (p, info, coreEntry)
+            return (p, info, coreEntry, ejectAfterInstall)
         }
         guard let j = job else { return false }
         emit("state_changed", ["state": "preparing"])
-        run(background: background) { self.runPrepare(j.0, j.1, j.2) }
+        run(background: background) { self.runPrepare(j.0, j.1, j.2, ejectAfter: j.3) }
         return true
     }
 
@@ -604,7 +610,7 @@ final class Flow {
     @discardableResult
     func startRemove(background: Bool = true) -> Bool {
         var blocked = false
-        let job: (Plan, CardInfo, Meta?)? = locked {
+        let job: (Plan, CardInfo, Meta?, Bool)? = locked {
             guard state == .card, let info = cardInfo, let core = coreEntry else { return nil }
             let p = Planner.make(info, [], core, action: "restore")
             if !p.blockers.isEmpty {
@@ -618,7 +624,7 @@ final class Flow {
             doneMessage = ""
             ejectWarning = nil
             state = .preparing
-            return (p, info, core)
+            return (p, info, core, ejectAfterInstall)
         }
         if blocked {
             enterError(t("refusal_card_title"), t("refusal_card_body"), back: .card, drive: selectedDrive, info: cardInfo)
@@ -626,7 +632,7 @@ final class Flow {
         }
         guard let j = job else { return false }
         emit("state_changed", ["state": "preparing"])
-        run(background: background) { self.runPrepare(j.0, j.1, j.2) }
+        run(background: background) { self.runPrepare(j.0, j.1, j.2, ejectAfter: j.3) }
         return true
     }
 
@@ -659,7 +665,7 @@ final class Flow {
         return true
     }
 
-    private func runPrepare(_ p: Plan, _ info: CardInfo, _ core: Meta?) {
+    private func runPrepare(_ p: Plan, _ info: CardInfo, _ core: Meta?, ejectAfter: Bool = true) {
         // feature: flow.fail_safe
         // no idle sleep while the card is written (a laptop sleeping mid-write leaves the card half done)
         let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Writing the card")
@@ -713,13 +719,17 @@ final class Flow {
             enterError(t("err_title"), mapError(error), back: .card, drive: selectedDrive, info: info)
             return
         }
-        setProgress(0.95, t("prep_step_eject"))
         var warn: String?
-        do {
-            try ejectFn(info.mount)
-        } catch {
-            log("eject_failed mount=\(info.mount) error=\(error)")
-            warn = t("done_eject_warning")
+        if ejectAfter {
+            setProgress(0.95, t("prep_step_eject"))
+            do {
+                try ejectFn(info.mount)
+            } catch {
+                log("eject_failed mount=\(info.mount) error=\(error)")
+                warn = t("done_eject_warning")
+            }
+        } else {
+            log("eject_skipped mount=\(info.mount)")
         }
         // feature: flow.done
         // What the car will do with this card: an armed card brings up the update offer (also one armed by an

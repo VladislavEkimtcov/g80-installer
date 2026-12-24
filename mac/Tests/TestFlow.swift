@@ -240,6 +240,36 @@ open(sys.argv[2] + '/index.json.minisig', 'w').write(g80card.sign_minisig(seed, 
     flow.back()
     t.eq(flow.state, .insert, "Try again: pick the card again")
 
+    // feature: card.eject_option
+    t.section("flow: eject after install checkbox")
+    (flow, ejects, card) = makeFlow(env, "noeject", drives: "GENESIS_SD", cardFrom: mapCard)
+    t.ok(flow.ejectAfterInstall, "eject after install is checked by default")
+    flow.nextFromWelcome(background: false)
+    flow.setEjectAfterInstall(false)
+    t.ok(!flow.ejectAfterInstall, "can be unchecked")
+    var sawEjectStep = false
+    flow.onEvent = { ev in
+        if ev.kind == "progress", (ev.data["text"] as? String) == Texts.t("prep_step_eject") {
+            sawEjectStep = true
+        }
+    }
+    t.ok(flow.startInstall(background: false), "Install starts without eject")
+    t.eq(flow.state, .done, "done without eject")
+    t.eq(ejects.mounts.count, 0, "not ejected when unchecked")
+    t.eq(flow.ejectWarning, nil, "no eject warning when skipped")
+    t.ok(!sawEjectStep, "no eject progress step when skipped")
+    flow.startOver()
+    t.ok(!flow.ejectAfterInstall, "stays unchecked across Start over")
+    flow.nextFromWelcome(background: false)
+    t.ok(flow.startRemove(background: false), "Remove starts without eject")
+    t.eq(flow.state, .done, "remove done without eject")
+    t.eq(ejects.mounts.count, 0, "remove does not eject when unchecked")
+    flow.setEjectAfterInstall(true)
+    flow.startOver()
+    flow.nextFromWelcome(background: false)
+    t.ok(flow.startInstall(background: false), "Install starts with eject re-enabled")
+    t.eq(ejects.mounts, [card], "ejected once when checked again")
+
     t.section("flow: sources (TOFU)")
     let cfgOnly = env.scratch("flow_sources")
     let sf = Flow(configDir: cfgOnly, listDrives: { [] }, eject: { _ in }, today: { "2026-12-17" })

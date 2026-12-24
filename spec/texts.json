@@ -53,6 +53,7 @@
   "card_space_low": "Not enough room on this card. Uncheck an app or free up space.",
   "card_select_one": "Tick at least one app to continue.",
   "card_no_apps_available": "No apps could be loaded from your sources.",
+  "card_eject_after_install": "Eject after install",
   "card_link_remove": "Remove Apps from my car",
   "card_link_backup": "Back up this card first",
   "card_remove_confirm_title": "Remove Apps from your car?",

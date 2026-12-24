@@ -137,6 +137,7 @@ namespace G80Apps
         public Plan Plan { get; private set; }
         Dictionary<string, string> pkgLocalDirs = new Dictionary<string, string>();
 
+        public bool EjectAfterInstall { get; private set; }
         public string PreparingAction { get; private set; }
         public double ProgressFraction { get; private set; }
         public string ProgressText { get; private set; }
@@ -176,6 +177,7 @@ namespace G80Apps
             Drives = new List<Drive>();
             AppOptions = new List<AppOption>();
             SelectedAppIds = new HashSet<string>();
+            EjectAfterInstall = true;
             PreparingAction = "install";
             ProgressText = "";
             DoneMessage = "";
@@ -789,6 +791,13 @@ namespace G80Apps
             public Plan Plan;
             public CardInfo Info;
             public Dictionary<string, object> Core;
+            public bool EjectAfter;
+        }
+
+        // feature: card.eject_option
+        public void SetEjectAfterInstall(bool enabled)
+        {
+            lock (gate) EjectAfterInstall = enabled;
         }
 
         void ResetForPrepare(string action)
@@ -816,6 +825,7 @@ namespace G80Apps
                         job.Plan = Plan;
                         job.Info = CardInfo;
                         job.Core = CoreEntry;
+                        job.EjectAfter = EjectAfterInstall;
                         ResetForPrepare("install");
                     }
                 }
@@ -846,6 +856,7 @@ namespace G80Apps
                         job.Plan = p;
                         job.Info = CardInfo;
                         job.Core = CoreEntry;
+                        job.EjectAfter = EjectAfterInstall;
                         ResetForPrepare("restore");
                     }
                 }
@@ -938,16 +949,23 @@ namespace G80Apps
                 EnterError(T("err_title"), MapError(ex, ""), FlowState.Card, SelectedDrive, info);
                 return;
             }
-            SetProgress(0.95, T("prep_step_eject"));
             string warn = null;
-            try
+            if (job.EjectAfter)
             {
-                ejectFn(info.Mount);
+                SetProgress(0.95, T("prep_step_eject"));
+                try
+                {
+                    ejectFn(info.Mount);
+                }
+                catch (Exception ex)
+                {
+                    Log("eject_failed mount=" + info.Mount + " error=" + ex.Message);
+                    warn = T("done_eject_warning");
+                }
             }
-            catch (Exception ex)
+            else
             {
-                Log("eject_failed mount=" + info.Mount + " error=" + ex.Message);
-                warn = T("done_eject_warning");
+                Log("eject_skipped mount=" + info.Mount);
             }
             // feature: flow.done
             // What the car will do with this card: an armed card brings up the update offer (also one armed by an

@@ -433,6 +433,37 @@ class TestTextsAndFlow(unittest.TestCase):
         self.assertEqual(flow.state, "done")
         self.assertEqual(flow.eject_warning, t("done_eject_warning"))
 
+    def test_eject_after_install_can_be_unchecked_for_install_and_remove(self):
+        make_synthetic_map_card(self.drives_root / "KEEP_SD")
+        flow = self._make_flow()
+        self.assertTrue(flow.eject_after_install)
+        flow.next_from_welcome(background=False)
+        flow.set_eject_after_install(False)
+        self.assertFalse(flow.eject_after_install)
+        self.assertTrue(flow.start_install(background=False))
+        events = flow.wait_idle()
+        self.assertEqual(flow.state, "done")
+        self.assertEqual(self.eject_logs, [])
+        self.assertIsNone(flow.eject_warning)
+        self.assertFalse(
+            any(e.kind == "progress" and e.data.get("text") == t("prep_step_eject") for e in events)
+        )
+        # Stays unchecked across Start over and skips eject on remove too.
+        flow.start_over()
+        self.assertFalse(flow.eject_after_install)
+        flow.next_from_welcome(background=False)
+        self.assertTrue(flow.start_remove(background=False))
+        self.assertEqual(flow.state, "done")
+        self.assertEqual(self.eject_logs, [])
+        self.assertIsNone(flow.eject_warning)
+        # Re-enabling ejects again.
+        flow.set_eject_after_install(True)
+        flow.start_over()
+        flow.next_from_welcome(background=False)
+        self.assertTrue(flow.start_install(background=False))
+        self.assertEqual(flow.state, "done")
+        self.assertEqual(len(self.eject_logs), 1)
+
     def test_backup_copies_whole_card_and_refuses_target_inside_card(self):
         card = make_synthetic_map_card(self.drives_root / "BACKUP_SD")
         flow = self._make_flow()
