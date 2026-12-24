@@ -63,7 +63,7 @@ card**. Cards written before 0.4.0 have no record and show no app update until t
 
 In the style of [SleepPicker](https://github.com/VladislavEkimtcov/SleepPicker)'s `AutoUpdater`:
 
-1. 30 s after launch, every 4 hours and on wake: `HEAD https://github.com/VladislavEkimtcov/g80-installer/releases/latest`
+1. Immediately on launch, every 4 hours and on wake: `HEAD https://github.com/VladislavEkimtcov/g80-installer/releases/latest`
    without following the redirect. The `Location` (`…/releases/tag/v0.5.0`) names the newest version: no API
    call, no rate limit, no account. With no release yet GitHub sends `…/releases`, which means "nothing".
 2. Newer than this app? `…/releases/download/v0.5.0/G80-Apps-macOS.zip` is downloaded in the background beside

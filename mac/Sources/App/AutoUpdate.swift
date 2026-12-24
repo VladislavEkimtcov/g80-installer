@@ -1,5 +1,5 @@
 // Release builds only (ENABLE_AUTO_UPDATE, set by build.sh --release and the release workflow): wires the
-// Updater to GitHub Releases, a first check 30 s after launch, then every 4 hours and on wake. Developer
+// Updater to GitHub Releases, a first check immediately on launch, then every 4 hours and on wake. Developer
 // builds compile the stubs, so a copy run from a work tree never replaces itself.
 import AppKit
 
@@ -31,11 +31,11 @@ enum AutoUpdate {
             DispatchQueue.main.async { onStatusChanged?() }
         }
         updater = u
-        queue.async { u.start() }
-        timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: false) { _ in
-            checkAsync()
-            timer = Timer.scheduledTimer(withTimeInterval: 4 * 3600, repeats: true) { _ in checkAsync() }
+        queue.async {
+            u.start()
+            if !u.isUpdatePending { u.checkNow() }
         }
+        timer = Timer.scheduledTimer(withTimeInterval: 4 * 3600, repeats: true) { _ in checkAsync() }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
             checkAsync()
         }

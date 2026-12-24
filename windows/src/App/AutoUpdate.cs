@@ -1,5 +1,5 @@
 // Release builds only (ENABLE_AUTO_UPDATE, set by build.cmd --release and the release workflow): wires the
-// Updater to GitHub Releases, a first check 30 s after launch, then every 4 hours and when the PC wakes.
+// Updater to GitHub Releases, a first check immediately on launch, then every 4 hours and when the PC wakes.
 // Developer builds compile the stubs, so a copy run from a work tree never replaces itself.
 using System;
 using System.Reflection;
@@ -53,8 +53,12 @@ namespace G80Apps.App
             Updater u = new Updater(c);
             u.StatusChanged += delegate { RaiseStatusChanged(); };
             updater = u;
-            ThreadPool.QueueUserWorkItem(delegate { u.Start(); });
-            timer = new Timer(delegate { CheckAsync(); }, null, TimeSpan.FromSeconds(30), TimeSpan.FromHours(4));
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                u.Start();
+                if (!u.IsUpdatePending) u.CheckNow();
+            });
+            timer = new Timer(delegate { CheckAsync(); }, null, TimeSpan.FromHours(4), TimeSpan.FromHours(4));
             Microsoft.Win32.SystemEvents.PowerModeChanged += delegate (object s, Microsoft.Win32.PowerModeChangedEventArgs e)
             {
                 if (e.Mode == Microsoft.Win32.PowerModes.Resume) CheckAsync();

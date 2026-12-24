@@ -123,7 +123,7 @@ Sources: [Rufus usage notes](https://www.github.com/pbatard/rufus/wiki/Usage-Not
 
 SleepPicker's `AutoUpdater.cs`, made testable (`src/Core/Updater.cs`):
 
-1. 30 s after launch, every 4 hours and when the PC wakes: `HEAD https://github.com/VladislavEkimtcov/g80-installer/releases/latest`
+1. Immediately on launch, every 4 hours and when the PC wakes: `HEAD https://github.com/VladislavEkimtcov/g80-installer/releases/latest`
    without following the redirect; the `Location` names the newest version (`spec/cases/update.json`).
 2. Newer? `…/releases/download/v0.5.0/G80-Apps-Windows.exe` is downloaded beside the running exe as
    `<exe>.download`, checked (a .NET program, this app's assembly name `G80-Apps-Windows`, the tag's version),
