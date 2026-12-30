@@ -2,6 +2,9 @@
 
 Desktop installer for macOS and Windows that prepares a Genesis G80 (2017–2020, 9.2" screen) map SD card or a USB stick with homebrew apps using `g80card` from `g80-platform`.
 
+Also works on a 2016 Hyundai Genesis 3.8 Ultimate AWD (US, 9.2" screen, software `DH16MY.USA.SOP.11.031`):
+[an owner reported](https://github.com/VladislavEkimtcov/g80-platform/issues/1#issuecomment-8223490413) a normal install with the Windows app 0.7.0, no changes needed.
+
 ## Who uses what
 
 | | For | What it is |
