@@ -349,6 +349,11 @@ namespace G80Apps.Tests
             string saved = FS.ReadTextReplacing(FS.Join(cfgOnly, "sources.json"));
             t.Ok(saved.StartsWith("[\n  {\n    \"key_id\": \"") && saved.EndsWith("}\n]\n"), "sources.json in the reference's format", saved);
             Source added = sf.SourcesList[1];
+            string line = Py.SplitLines(added.PubkeyText)[1];
+            foreach (string eol in new string[] { "\n", "\r\n" })
+                t.Eq(Sources.Add(added.Url, "untrusted comment: x" + eol + line + eol, null, cfgOnly).Url, added.Url, "the same key in other words is no key change");
+            string listedKey = Json.Str(TestUtil.Cases(TestUtil.LoadJson(FS.Join(env.Spec, "vectors", "source", "community.json")), "sources")[0], "pubkey");
+            t.Throws("another key is refused", "refusing key change", delegate { Sources.Add(added.Url, "untrusted comment: x\n" + listedKey + "\n", null, cfgOnly); });
             t.True(sf.RemoveConfiguredSource(added.Url), "removed");
             t.Eq(sf.SourcesList.Count, 1, "gone");
             sf.PreviewSource("https://", null, false);

@@ -16,7 +16,7 @@ from g80installer.apply import apply
 from g80installer.download import DownloadError
 from g80installer.flow import Flow, list_fake_drives, make_fake_eject
 from g80installer.plan import make_plan
-from g80installer.sources import add_source, list_sources
+from g80installer.sources import SourceError, add_source, fetch, list_sources
 from g80installer.texts import TEXTS, t
 from tests.helpers import (
     OTHER_SEED_HEX,
@@ -577,6 +577,19 @@ class TestTextsAndFlow(unittest.TestCase):
         flow.preview_listed_source(flow.listed_sources[0], background=False)
         self.assertIsNone(flow.pending_source)
         self.assertEqual(flow.source_error, TEXTS["err_source_verify"])
+
+    def test_the_same_key_in_other_words_is_no_key_change(self):
+        pub = (self.src_dir / "key.pub").read_text(encoding="utf-8")
+        line = pub.splitlines()[1]
+        for text in (g80card.pubkey_text_from_line(line), pub.replace("\n", "\r\n")):
+            add_source(self.src_dir, pubkey_text=text, config_dir=self.cfg)
+            fetch(self.src_dir, pubkey_text=text, config_dir=self.cfg)
+        self.assertEqual(len(list_sources(self.cfg)), 2)
+        # another key that claims the same key id is still another key
+        other = g80card.pubkey_text(bytes.fromhex(OTHER_SEED_HEX), key_id=g80card.parse_pubkey(pub).key_id)
+        for call in (add_source, fetch):
+            with self.assertRaisesRegex(SourceError, "refusing key change"):
+                call(self.src_dir, pubkey_text=other, config_dir=self.cfg)
 
     def test_a_missing_or_changed_list_is_only_a_line_on_the_screen(self):
         flow = self._make_flow(override_source=self.src_dir)

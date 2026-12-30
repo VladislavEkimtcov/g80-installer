@@ -285,6 +285,13 @@ open(sys.argv[2] + '/index.json.minisig', 'w').write(g80card.sign_minisig(seed, 
     let saved = (try? FS.readTextReplacing(FS.join(cfgOnly, "sources.json"))) ?? ""
     t.ok(saved.hasPrefix("[\n  {\n    \"key_id\": \"") && saved.hasSuffix("}\n]\n"), "sources.json in the reference's format")
     let added = sf.sourcesList[1]
+    let line = pySplitLines(added.pubkeyText ?? "")[1]
+    for (name, pub) in [("other comment", "untrusted comment: x\n\(line)\n"), ("CRLF", "untrusted comment: x\r\n\(line)\r\n")] {
+        t.ok((try? Sources.add(added.url, pubkey: pub, name: nil, configDir: cfgOnly)) != nil, "the same key is no key change: \(name)")
+    }
+    let otherKey = FS.join(env.spec, "vectors", "source", "community.json")
+    let listedKey = ((loadJSON(otherKey)["sources"] as? [[String: Any]])?.first?["pubkey"] as? String) ?? ""
+    t.ok((try? Sources.add(added.url, pubkey: "untrusted comment: x\n\(listedKey)\n", name: nil, configDir: cfgOnly)) == nil, "another key is refused")
     t.ok(sf.removeConfiguredSource(added.url), "removed")
     t.eq(sf.sourcesList.count, 1, "gone")
     sf.previewSource("https://", background: false)

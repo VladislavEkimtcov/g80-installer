@@ -197,11 +197,19 @@ enum Sources {
         return records.first { ($0["url"] as? String).map { key($0) == k } ?? false }
     }
 
+    /// The same signing key, whatever the comment line and line ends of the two .pub texts say (_same_key).
+    static func sameKey(_ a: String?, _ b: String?) -> Bool {
+        guard let a = a, let b = b, let ka = try? Minisign.parsePubkey(a), let kb = try? Minisign.parsePubkey(b) else {
+            return false
+        }
+        return ka.keyId == kb.keyId && ka.publicKey == kb.publicKey
+    }
+
     static func pin(_ url: String, name: String, pubkey: String, configDir: String) throws -> Source {
         let kid = try Minisign.parsePubkey(pubkey).keyIdHex
         var records = try loadPinned(configDir)
         if let ex = findPinned(url, records) {
-            if (ex["key_id"] as? String) != kid || (ex["pubkey_text"] as? String) != pubkey {
+            if !sameKey(ex["pubkey_text"] as? String, pubkey) {
                 throw SourceError("key mismatch for pinned source \(url): pinned key \(ex["key_id"] ?? ""), got \(kid)")
             }
             return Source(url: url, name: (ex["name"] as? String) ?? name, pubkeyText: pubkey, pinned: true, keyId: kid, isDefault: false)
@@ -246,7 +254,7 @@ enum Sources {
         } catch {
             throw SourceError("invalid public key: \(error)")
         }
-        if let ex = existing, (ex["key_id"] as? String) != pk.keyIdHex || (ex["pubkey_text"] as? String) != pub {
+        if let ex = existing, !sameKey(ex["pubkey_text"] as? String, pub) {
             throw SourceError("refusing key change for pinned source \(url) (pinned \(ex["key_id"] ?? ""), got \(pk.keyIdHex))")
         }
         let parsed = try verifyIndex(url, pub: pub!)
@@ -330,7 +338,7 @@ enum Sources {
                     } catch {
                         throw SourceError("invalid public key: \(error)")
                     }
-                    if kid != (ex["key_id"] as? String) || passed != p {
+                    if !sameKey(p, passed) {
                         throw SourceError("refusing key change for pinned source \(url) (pinned \(ex["key_id"] ?? ""), got \(kid))")
                     }
                 }

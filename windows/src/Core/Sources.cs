@@ -266,6 +266,19 @@ namespace G80Apps
             return s;
         }
 
+        /// <summary>The same signing key, whatever the comment line and line ends of the two .pub texts say
+        /// (_same_key).</summary>
+        public static bool SameKey(string a, string b)
+        {
+            if (a == null || b == null) return false;
+            try
+            {
+                MinisignPublicKey ka = Minisign.ParsePublicKey(a), kb = Minisign.ParsePublicKey(b);
+                return ka.KeyIdHex == kb.KeyIdHex && Bytes.Hex(ka.PublicKey) == Bytes.Hex(kb.PublicKey);
+            }
+            catch (Exception) { return false; }
+        }
+
         public static Source Pin(string url, string name, string pubkey, string configDir)
         {
             string kid = Minisign.ParsePublicKey(pubkey).KeyIdHex;
@@ -273,7 +286,7 @@ namespace G80Apps
             Dictionary<string, object> ex = FindPinned(url, records);
             if (ex != null)
             {
-                if (Json.Str(ex, "key_id") != kid || Json.Str(ex, "pubkey_text") != pubkey)
+                if (!SameKey(Json.Str(ex, "pubkey_text"), pubkey))
                     throw new SourceException("key mismatch for pinned source " + url + ": pinned key " + Json.Str(ex, "key_id") + ", got " + kid);
                 return Made(url, Json.Str(ex, "name") ?? name, pubkey, kid);
             }
@@ -314,7 +327,7 @@ namespace G80Apps
             MinisignPublicKey pk;
             try { pk = Minisign.ParsePublicKey(pub); }
             catch (Exception e) { throw new SourceException("invalid public key: " + e.Message); }
-            if (existing != null && (Json.Str(existing, "key_id") != pk.KeyIdHex || Json.Str(existing, "pubkey_text") != pub))
+            if (existing != null && !SameKey(Json.Str(existing, "pubkey_text"), pub))
                 throw new SourceException("refusing key change for pinned source " + url + " (pinned " + Json.Str(existing, "key_id") + ", got " + pk.KeyIdHex + ")");
             Dictionary<string, object> parsed = VerifyIndex(url, pub);
             return Pin(url, name ?? Json.Str(parsed, "name") ?? url, pub, configDir);
@@ -409,7 +422,7 @@ namespace G80Apps
                         string kid;
                         try { kid = Minisign.ParsePublicKey(pubkey).KeyIdHex; }
                         catch (Exception e) { throw new SourceException("invalid public key: " + e.Message); }
-                        if (kid != Json.Str(ex, "key_id") || pubkey != exPub)
+                        if (!SameKey(exPub, pubkey))
                             throw new SourceException("refusing key change for pinned source " + url + " (pinned " + Json.Str(ex, "key_id") + ", got " + kid + ")");
                     }
                 }

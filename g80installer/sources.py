@@ -294,6 +294,15 @@ def _find_pinned_record(
     return None
 
 
+def _same_key(a: object, b: object) -> bool:
+    """The same signing key, whatever the comment line and line ends of the two .pub texts say."""
+    try:
+        ka, kb = g80card.parse_pubkey(a), g80card.parse_pubkey(b)
+    except g80card.MinisignError:
+        return False
+    return (ka.key_id, ka.public_key) == (kb.key_id, kb.public_key)
+
+
 def _pin_source(
     norm_url: str,
     name: str,
@@ -305,7 +314,7 @@ def _pin_source(
     records = _load_pinned_records(config_dir)
     existing = _find_pinned_record(norm_url, records)
     if existing is not None:
-        if existing.get("key_id") != key_id_hex or existing.get("pubkey_text") != pubkey_text:
+        if not _same_key(existing.get("pubkey_text"), pubkey_text):
             raise SourceError(
                 f"key mismatch for pinned source {norm_url}: "
                 f"pinned key {existing.get('key_id')}, got {key_id_hex}"
@@ -368,7 +377,7 @@ def add_source(
         raise SourceError(f"invalid public key: {exc}") from exc
 
     if existing is not None:
-        if existing.get("key_id") != pk.key_id.hex() or existing.get("pubkey_text") != pubkey_text:
+        if not _same_key(existing.get("pubkey_text"), pubkey_text):
             raise SourceError(
                 f"refusing key change for pinned source {norm_url} "
                 f"(pinned {existing.get('key_id')}, got {pk.key_id.hex()})"
@@ -490,7 +499,7 @@ def fetch(
                     passed_kid = g80card.parse_pubkey(pubkey_text).key_id.hex()
                 except g80card.MinisignError as exc:
                     raise SourceError(f"invalid public key: {exc}") from exc
-                if passed_kid != existing.get("key_id") or pubkey_text != verify_pub:
+                if not _same_key(verify_pub, pubkey_text):
                     raise SourceError(
                         f"refusing key change for pinned source {norm_url} "
                         f"(pinned {existing.get('key_id')}, got {passed_kid})"
