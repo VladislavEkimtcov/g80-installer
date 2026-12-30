@@ -39,6 +39,18 @@ class Source:
     is_default: bool = False
 
 
+@dataclass(frozen=True)
+class ListedSource:
+    """An entry of the default source's list of third-party sources (spec 91 section 5)."""
+
+    url: str
+    name: str
+    maintainer: str
+    repo: str
+    description: str
+    pubkey_text: str
+
+
 Opener = Callable[..., Any]
 
 
@@ -393,6 +405,51 @@ def remove_source(
         return False
     _save_pinned_records(new_records, config_dir)
     return True
+
+
+# feature: sources.third_party
+def fetch_listed(
+    source: Optional[Union[str, Path]] = None,
+    *,
+    timeout: int = DEFAULT_TIMEOUT,
+    opener: Optional[Opener] = None,
+) -> List[ListedSource]:
+    """The third-party sources an owner may turn on: community.json, signed with the default source's key.
+
+    ``source`` (a dev override) replaces the default source, with the key found there."""
+    if source is None or is_default_source(source):
+        base, pub = DEFAULT_SOURCE_URL, load_default_pubkey()
+    else:
+        base = normalize_source_url(source)
+        pub = _discover_pubkey(base, timeout=timeout, opener=opener)
+    data = _fetch_relative_bytes(base, "community.json", timeout=timeout, opener=opener)
+    sig = _fetch_relative_bytes(base, "community.json.minisig", timeout=timeout, opener=opener)
+    try:
+        parsed = g80card.verify_and_parse_community(data, sig.decode("utf-8"), pub)
+    except (g80card.MinisignError, ValueError, UnicodeDecodeError) as exc:
+        raise SourceError(f"list verification failed for {base}: {exc}") from exc
+    return [
+        ListedSource(
+            url=e["url"],
+            name=e["name"],
+            maintainer=e["maintainer"],
+            repo=e["repo"],
+            description=e["description"],
+            pubkey_text=g80card.pubkey_text_from_line(e["pubkey"]),
+        )
+        for e in parsed["sources"]
+    ]
+
+
+# feature: sources.first_wins
+def package_owners(indexes: List[Dict[str, Any]]) -> Dict[str, int]:
+    """Which index each package id comes from: the first that lists it (spec 91 section 6), so an added
+    source can never replace the system or an app of a source before it, whatever version it claims."""
+    owners: Dict[str, int] = {}
+    for pos, index in enumerate(indexes):
+        for pkg in index.get("packages", []):
+            owners.setdefault(str(pkg.get("id")), pos)
+    return owners
 
 
 # feature: crypto.minisign

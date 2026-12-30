@@ -7,7 +7,6 @@ import sys
 from typing import Any, Dict, List, Optional, Sequence
 import zipfile
 
-from .texts import TEXTS
 from . import __version__
 from ._platform import g80card, get_config_dir
 from .apply import ApplyError, apply, get_log_path
@@ -22,9 +21,12 @@ from .sources import (
     default_source,
     fetch,
     fetch_local_folder,
+    fetch_listed,
     list_sources,
     remove_source,
+    source_key,
 )
+from .texts import TEXTS, t
 
 
 def _format_bytes(num_bytes: int) -> str:
@@ -68,6 +70,10 @@ def _build_parsers():
     src_add.add_argument("--yes", action="store_true", help="Skip trust confirmation")
     src_rm = src_sub.add_parser("remove", help="Remove a user-added source")
     src_rm.add_argument("url", help="Source URL or local folder to remove")
+    src_sub.add_parser("listed", help="Show the list of third-party sources (all off until added)")
+    src_on = src_sub.add_parser("enable", help="Turn on a source of that list, with the key the list gives")
+    src_on.add_argument("url", help="Its URL, as 'sources listed' shows it")
+    src_on.add_argument("--yes", action="store_true", help="Skip trust confirmation")
     subs["sources"] = src
 
     avail = sub.add_parser("available", help="List available packages from a source")
@@ -216,6 +222,26 @@ def _cmd_sources(args: argparse.Namespace, config_dir: Path) -> int:
             config_dir=config_dir,
         )
         print(f"Added source {src.name} ({src.url}) key={src.key_id}")
+        return 0
+
+    if scmd == "listed":
+        for e in fetch_listed():
+            print(f"{e.name} by {e.maintainer}\t{e.url}\tcode={e.repo}\t{e.description}")
+        return 0
+
+    if scmd == "enable":
+        entry = next((e for e in fetch_listed() if source_key(e.url) == source_key(args.url)), None)
+        if entry is None:
+            sys.stderr.write(f"Not on the list of third-party sources: {args.url}\n")
+            return 1
+        if not args.yes:
+            print(t("sources_third_warning"))
+            print(f"Code: {entry.repo}")
+            if not _confirm_prompt(f"Turn on {entry.name}? [y/N]: "):
+                print("Cancelled.")
+                return 1
+        src = add_source(entry.url, pubkey_text=entry.pubkey_text, name=entry.name, config_dir=config_dir)
+        print(f"Turned on {src.name} ({src.url}) key={src.key_id}")
         return 0
 
     if scmd == "remove":

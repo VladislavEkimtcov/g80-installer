@@ -38,6 +38,14 @@ port's tests. The remaining Windows work and the rules: **[docs/native-ports.md]
 Everything from here down is the reference implementation: what agents run, test and measure the ports
 against. People use the apps above.
 
+## Apps from other people
+
+**Sources** lists third-party sources: apps made by other people, each off until you turn it on. Nobody has
+reviewed their code for you, and an app can change anything in the car, so read the code first (**View code**)
+or ask someone you trust to. An added source can never replace the system or an app of the built-in source.
+
+Made an app? [Get your source listed](https://github.com/VladislavEkimtcov/g80-source#get-your-source-listed).
+
 ## Requirements (running from source)
 
 - Python >= 3.9 with Tkinter (`tkinter`) for the desktop GUI (release builds target Python 3.12), standard library only.
@@ -71,6 +79,8 @@ python3 -m g80installer list-drives
 python3 -m g80installer inspect <mount>
 python3 -m g80installer sources
 python3 -m g80installer sources add <url>
+python3 -m g80installer sources listed          # third-party sources on offer (all off)
+python3 -m g80installer sources enable <url>    # turn one on, with the key from the list
 python3 -m g80installer sources remove <url>
 python3 -m g80installer available [--source <url>]
 python3 -m g80installer install <mount> (--source <url> | --local <folder>) <id>... [--no-eject] [--yes]

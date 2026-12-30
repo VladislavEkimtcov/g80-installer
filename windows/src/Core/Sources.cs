@@ -336,6 +336,43 @@ namespace G80Apps
             return true;
         }
 
+        // feature: sources.third_party
+        /// <summary>fetch_listed: community.json, signed with the default source's key. source (a dev override)
+        /// replaces the default source, with the key found there.</summary>
+        public static List<ListedSource> FetchListed(string source)
+        {
+            string at = DefaultUrl;
+            string pub;
+            if (source != null && !IsDefault(source))
+            {
+                at = Normalize(source);
+                pub = DiscoverPubkey(at);
+            }
+            else
+            {
+                pub = LoadDefaultPubkey();
+            }
+            byte[] data = FetchRelative(at, "community.json", MaxIndexBytes);
+            byte[] sig = FetchRelative(at, "community.json.minisig", MaxIndexBytes);
+            try { return SourceList.VerifyAndParse(data, FS.Utf8.GetString(sig), pub); }
+            catch (Exception e) { throw new SourceException("list verification failed for " + at + ": " + e.Message); }
+        }
+
+        // feature: sources.first_wins
+        /// <summary>package_owners: which index each package id comes from, the first that lists it (spec 91
+        /// section 6).</summary>
+        public static Dictionary<string, int> PackageOwners(List<Dictionary<string, object>> indexes)
+        {
+            Dictionary<string, int> owners = new Dictionary<string, int>();
+            for (int pos = 0; pos < indexes.Count; pos++)
+                foreach (Dictionary<string, object> pkg in SourceIndex.Packages(indexes[pos]))
+                {
+                    string id = Json.Str(pkg, "id") ?? "";
+                    if (!owners.ContainsKey(id)) owners[id] = pos;
+                }
+            return owners;
+        }
+
         /// <summary>fetch(): verify and parse a source's index. A pinned source refuses any other key.</summary>
         public static Dictionary<string, object> Fetch(Source source, string urlIn, string configDir, string pubkey,
                                                        bool allowTofu, bool pinOnTofu)

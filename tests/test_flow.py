@@ -501,6 +501,94 @@ class TestTextsAndFlow(unittest.TestCase):
         self.assertEqual(src_files, dst_files)
         self.assertEqual(flow.backup_count, len(src_files))
 
+    def _added_source(self, name, packages, seed_hex=OTHER_SEED_HEX):
+        """Another signed folder whose apps are q20's package under other ids and versions (list only)."""
+        d = self.tmp / name
+        d.mkdir()
+        q20 = next(p for p in self.index["packages"] if p["id"] == "q20")
+        core = next(p for p in self.index["packages"] if p["id"] == "g80.core")
+        pkgs = [{**(core if i == "g80.core" else q20), "id": i, "version": v, "name": f"{name} {i}"} for i, v in packages]
+        raw = json.dumps({"format": 1, "name": name, "updated": "2026-12-30T00:00:00Z", "packages": pkgs}).encode()
+        seed = bytes.fromhex(seed_hex)
+        (d / "index.json").write_bytes(raw)
+        (d / "index.json.minisig").write_text(g80card.sign_minisig(seed, raw), encoding="utf-8")
+        (d / "key.pub").write_text(g80card.pubkey_text(seed), encoding="utf-8")
+        return d
+
+    def _on_card_screen(self, flow):
+        make_synthetic_map_card(self.drives_root / "MAP_SD")
+        flow.next_from_welcome(auto_poll=False, background=False)
+        flow.poll_drives(background=False)
+        if flow.state != "card":
+            flow.select_drive(flow.drives[0], background=False)
+        self.assertEqual(flow.state, "card", flow.error_message)
+
+    def test_an_added_source_cannot_replace_the_system_or_an_app(self):
+        add_source(self._added_source("Sam", [("g80.core", "99.0.0"), ("carplay", "99.0.0"), ("weather", "1.0.0")]),
+                   config_dir=self.cfg)
+        flow = self._make_flow()
+        self._on_card_screen(flow)
+        opts = {o.id: o for o in flow.app_options}
+        self.assertEqual(flow.core_entry["version"], "1.5.0")
+        self.assertEqual(opts["carplay"].version, "1.2.0")
+        self.assertEqual(opts["weather"].source_name, "Sam")
+        self.assertFalse(opts["weather"].selected_by_default)
+
+    def test_a_dead_added_source_is_named_and_stops_nothing(self):
+        d = self._added_source("Sam", [("weather", "1.0.0")])
+        add_source(d, config_dir=self.cfg)
+        shutil.rmtree(d)
+        flow = self._make_flow()
+        self._on_card_screen(flow)
+        self.assertEqual([o.id for o in flow.app_options], ["carplay", "q20"])
+        self.assertIn(t("card_source_failed", name="Sam"), flow.card_summary()["notes"])
+        # but with no source at all there is nothing to show: the error screen, as before
+        shutil.rmtree(self.src_dir)
+        flow.select_drive(flow.drives[0], background=False)
+        self.assertEqual(flow.state, "error")
+
+    def test_third_party_list_is_off_until_turned_on(self):
+        flow = self._make_flow(override_source=self.src_dir)
+        flow.open_sources(background=False)
+        self.assertEqual([s.maintainer for s in flow.listed_sources], ["Sam"])
+        self.assertFalse(flow.is_source_on(flow.listed_sources[0].url))
+        theirs = self._added_source("whatever the source says", [("weather", "1.0.0")])
+        served = []
+
+        def opener(req, timeout=None):
+            served.append(req.full_url)
+            return open(theirs / req.full_url.rsplit("/", 1)[1], "rb")
+
+        flow._opener = opener
+        flow.preview_listed_source(flow.listed_sources[0], background=False)
+        self.assertEqual(flow.pending_source.name, "Sam's G80 Apps")  # as listed, not as the source says
+        self.assertEqual(flow.pending_source.trust_warning, TEXTS["sources_third_warning"])
+        self.assertFalse([u for u in served if u.endswith(".pub")])  # the key comes from the list
+        self.assertEqual(len(list_sources(self.cfg)), 2)
+        self.assertFalse(flow.confirm_add_source(trusted=False))
+        self.assertTrue(flow.confirm_add_source(trusted=True))
+        self.assertTrue(flow.is_source_on(flow.listed_sources[0].url))
+
+    def test_third_party_source_signed_by_another_key_is_refused(self):
+        flow = self._make_flow(override_source=self.src_dir)
+        flow.open_sources(background=False)
+        other = self._added_source("x", [("weather", "1.0.0")], seed_hex="77" * 32)
+        flow._opener = lambda req, timeout=None: open(other / req.full_url.rsplit("/", 1)[1], "rb")
+        flow.preview_listed_source(flow.listed_sources[0], background=False)
+        self.assertIsNone(flow.pending_source)
+        self.assertEqual(flow.source_error, TEXTS["err_source_verify"])
+
+    def test_a_missing_or_changed_list_is_only_a_line_on_the_screen(self):
+        flow = self._make_flow(override_source=self.src_dir)
+        lst = self.src_dir / "community.json"
+        lst.write_bytes(lst.read_bytes().replace(b"Weather", b"Xeather"))
+        flow.open_sources(background=False)
+        self.assertIsNone(flow.listed_sources)
+        self.assertEqual((flow.state, flow.listed_loading), ("sources", False))
+        lst.unlink()
+        flow.open_sources(background=False)
+        self.assertIsNone(flow.listed_sources)
+
     def test_sources_add_requires_trust_tick_and_cannot_remove_default(self):
         second_src = self.tmp / "second_source"
         build_local_signed_source(

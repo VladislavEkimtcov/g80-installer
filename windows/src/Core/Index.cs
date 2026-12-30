@@ -11,6 +11,84 @@ namespace G80Apps
         public IndexException(string m) : base(m) { }
     }
 
+    /// <summary>An entry of the default source's list of third-party sources (spec 91 section 5).</summary>
+    public sealed class ListedSource
+    {
+        public string Url;
+        public string Name;
+        public string Maintainer;
+        public string Repo;
+        public string Description;
+        public string PubkeyText;
+    }
+
+    // feature: sources.third_party
+    /// <summary>community.json: g80card/community.py. One bad entry refuses the whole list, as in index.json.</summary>
+    public static class SourceList
+    {
+        static string Text(Dictionary<string, object> e, string field, int limit, string at)
+        {
+            string s = Json.Str(e, field);
+            if (s == null || s.Trim().Length == 0) throw new IndexException(at + "." + field + "': must be a non-empty string");
+            int n = 0;
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (s[i] < 32 || s[i] == 127) throw new IndexException(at + "." + field + "': on one line");
+                if (!char.IsLowSurrogate(s[i])) n++;
+            }
+            if (n > limit) throw new IndexException(at + "." + field + "': at most " + limit + " characters");
+            return s;
+        }
+
+        public static List<ListedSource> Parse(byte[] data)
+        {
+            Dictionary<string, object> obj;
+            try { obj = Json.ParseObject(data); }
+            catch (Exception ex) { throw new IndexException("rule 'json': invalid JSON: " + ex.Message); }
+            if (obj == null) throw new IndexException("rule 'json': the list must be a JSON object");
+            long? f = Json.IntValue(Json.Get(obj, "format"));
+            if (f == null) throw new IndexException("rule 'format': must be integer 1");
+            if (f.Value != 1) throw new IndexException("rule 'format': this list needs a newer installer (format " + f.Value + ")");
+            SourceIndex.ValidateUtcTimestamp(Json.Get(obj, "updated"));
+            List<object> entries = Json.List(obj, "sources");
+            if (entries == null) throw new IndexException("rule 'sources': must be a list");
+            HashSet<string> seen = new HashSet<string>();
+            List<ListedSource> o = new List<ListedSource>();
+            for (int i = 0; i < entries.Count; i++)
+            {
+                string at = "rule 'sources[" + i + "]";
+                Dictionary<string, object> e = entries[i] as Dictionary<string, object>;
+                if (e == null) throw new IndexException(at + "': entry must be a JSON object");
+                ListedSource s = new ListedSource();
+                s.Name = Text(e, "name", 60, at);
+                s.Maintainer = Text(e, "maintainer", 60, at);
+                s.Description = Text(e, "description", 200, at);
+                SourceIndex.ValidateHttpsUrl(Json.Get(e, "url"), at + ".url'", false);
+                s.Url = Json.Str(e, "url");
+                if (!s.Url.EndsWith("/") || s.Url.IndexOf('?') >= 0 || s.Url.IndexOf('#') >= 0)
+                    throw new IndexException(at + ".url': must be the source's base address, ending in '/'");
+                SourceIndex.ValidateHttpsUrl(Json.Get(e, "repo"), at + ".repo'", false);
+                s.Repo = Json.Str(e, "repo");
+                string key = Json.Str(e, "pubkey");
+                bool ok = !string.IsNullOrEmpty(key);
+                if (ok) foreach (char c in key) if (char.IsWhiteSpace(c)) ok = false;
+                if (!ok) throw new IndexException(at + ".pubkey': must be the base64 line of the source's .pub file");
+                s.PubkeyText = "untrusted comment: minisign public key\n" + key + "\n";
+                try { Minisign.ParsePublicKey(s.PubkeyText); }
+                catch (Exception ex) { throw new IndexException(at + ".pubkey': " + ex.Message); }
+                if (!seen.Add(Sources.Key(s.Url))) throw new IndexException("rule 'unique url': " + s.Url + " is listed twice");
+                o.Add(s);
+            }
+            return o;
+        }
+
+        public static List<ListedSource> VerifyAndParse(byte[] data, string minisig, string pubkey)
+        {
+            Minisign.Verify(data, minisig, pubkey);
+            return Parse(data);
+        }
+    }
+
     public static class SourceIndex
     {
         public static void ValidateUtcTimestamp(object v)

@@ -144,6 +144,27 @@ def make_tiny_app_pkg(
     )
 
 
+# signed by another key than the list itself
+LISTED_EXAMPLE = {
+    "name": "Sam's G80 Apps",
+    "maintainer": "Sam",
+    "url": "https://sam.example.invalid/my-g80-source/",
+    "repo": "https://github.com/sam/g80-app-weather",
+    "pubkey": g80card.pubkey_text(bytes.fromhex(OTHER_SEED_HEX)).splitlines()[1],
+    "description": "Weather and a trip notebook.",
+}
+
+
+def write_listed_sources(source_dir: Path, entries: List[Dict[str, Any]], seed: Optional[bytes] = None) -> None:
+    """community.json, signed with the source's key (spec 91 section 5)."""
+    raw = (json.dumps({"format": 1, "updated": "2026-12-30T00:00:00Z", "sources": entries}, indent=2) + "\n").encode()
+    sig = g80card.sign_minisig(
+        seed if seed is not None else load_test_seed(), raw, trusted_comment="timestamp:1767052800 file:community.json"
+    )
+    (source_dir / "community.json").write_bytes(raw)
+    (source_dir / "community.json.minisig").write_text(sig, encoding="utf-8")
+
+
 def build_local_signed_source(
     source_dir: Path,
     *,
@@ -221,6 +242,8 @@ def build_local_signed_source(
     sig = g80card.sign_minisig(use_seed, index_bytes, trusted_comment="timestamp:1765670400 file:index.json")
     (source_dir / "key.pub").write_text(pub, encoding="utf-8")
     (source_dir / "index.json.minisig").write_text(sig, encoding="utf-8")
+
+    write_listed_sources(source_dir, [LISTED_EXAMPLE], use_seed)
 
     # Remove build scratch so directory mirrors a clean published folder.
     import shutil

@@ -255,6 +255,7 @@ namespace G80Apps.App
             {
                 case "state_changed":
                 case "source_preview":
+                case "listed_sources":
                 case "source_added":
                 case "backup_done":
                 case "error":
@@ -396,6 +397,7 @@ namespace G80Apps.App
                 cb.Margin = new Thickness(0, 6, 0, 6);
                 cb.Click += delegate { Flow.ToggleApp(o.Id, cb.IsChecked == true); };
                 body.Children.Add(cb);
+                if (o.SourceName != null) Label(T("card_app_from", "source", o.SourceName), BodySize, false, 0, 6, 28, null);
                 if (!o.Allowed && o.Reason != null) Label(o.Reason, BodySize, false, 0, 8, 28, null);
             }
             Label(s.SpaceLine, BodySize, false, 12, 6, 0, null);
@@ -480,8 +482,9 @@ namespace G80Apps.App
                 Label(src.Name + tag + " — " + src.Url, BodySize, false, 0, 0, 0, row).VerticalAlignment = VerticalAlignment.Center;
                 AddFull(row, null, 4, 6);
             }
-            Separator sep = new Separator();
-            AddFull(sep, null, 14, 12);
+            AddFull(new Separator(), null, 14, 12);
+            RenderThirdParty();
+            AddFull(new Separator(), null, 14, 12);
             Heading(T("sources_add_heading"), 0, 8);
             Label(T("sources_url_hint"), BodySize, false, 0, 6, 0, null);
             SourcePreview pending = Flow.PendingSource;
@@ -504,12 +507,59 @@ namespace G80Apps.App
             sourceField.VerticalContentAlignment = VerticalAlignment.Center;
             line.Children.Add(sourceField);
             AddFull(line, null, 0, 10);
+            if (!Flow.SourceFromList) RenderSourceCheck();
+        }
+
+        // feature: sources.third_party
+        void RenderThirdParty()
+        {
+            Heading(T("sources_third_heading"), 0, 8);
+            Label(T("sources_third_body"), BodySize, false, 0, 10, 0, null);
+            List<ListedSource> listed = Flow.ListedSources;
+            if (listed == null || listed.Count == 0)
+                Label(T(Flow.ListedLoading ? "sources_third_loading" : listed == null ? "sources_third_failed" : "sources_third_none"),
+                      BodySize, false, 0, 6, 0, null);
+            if (listed != null) foreach (ListedSource s0 in listed)
+            {
+                ListedSource s = s0;
+                Label(T("sources_third_row", "name", s.Name, "maintainer", s.Maintainer, "description", s.Description), BodySize, false, 6, 4, 0, null);
+                WrapPanel row = new WrapPanel();
+                row.Margin = new Thickness(0, 0, 0, 8);
+                Button code = MakeButton(T("btn_view_code"), false, delegate { OpenWeb(s.Repo); });
+                code.Margin = new Thickness(0, 0, 10, 0);
+                row.Children.Add(code);
+                if (Flow.IsSourceOn(s.Url))
+                {
+                    Label(T("sources_third_on"), BodySize, true, 0, 0, 0, row).VerticalAlignment = VerticalAlignment.Center;
+                }
+                else
+                {
+                    Button on = MakeButton(T("btn_turn_on"), false, delegate { Flow.PreviewListedSource(s, true); });
+                    on.IsEnabled = !Flow.SourceChecking;
+                    row.Children.Add(on);
+                }
+                body.Children.Add(row);
+            }
+            if (Flow.SourceFromList) RenderSourceCheck();
+        }
+
+        /// <summary>A web page in the owner's browser; only https addresses get here (SourceList.Parse).</summary>
+        static void OpenWeb(string url)
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+            catch (Exception) { }
+        }
+
+        /// <summary>The source just checked, waiting for the trust tick, and what the last step said.</summary>
+        void RenderSourceCheck()
+        {
+            SourcePreview pending = Flow.PendingSource;
             if (pending != null)
             {
                 Bold(pending.Name, 8, 4, null);
                 Label(T("sources_key_label", "key_id", pending.KeyId), BodySize, false, 0, 6, 0, null);
                 Bold(pending.TrustWarning, 0, 8, null);
-                Button add = MakeButton(T("btn_add_source"), true, null);
+                Button add = MakeButton(T(Flow.SourceFromList ? "btn_turn_on" : "btn_add_source"), true, null);
                 CheckBox tick = BigCheck(T("sources_trust_tick"));
                 add.Click += delegate { Flow.ConfirmAddSource(tick.IsChecked == true); };
                 add.IsEnabled = false;

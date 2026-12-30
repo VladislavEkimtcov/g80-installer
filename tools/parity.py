@@ -274,6 +274,25 @@ def export(out, reuse_source=None):
         "cases": [{"in": a, "same_as": keys.index(k), "is_default": is_default_source(a)} for a, k in zip(addrs, keys)]},
         indent=2) + "\n", encoding="utf-8")
 
+    # which source a package comes from when several list it (sources.first_wins)
+    from g80installer.sources import package_owners
+
+    def ix(*pkgs):
+        return {"packages": [dict(zip(("id", "version"), p.split(" "))) for p in pkgs]}
+
+    merges = [
+        ("one source", [ix("g80.core 1.5.0", "carplay 1.2.0", "carplay 1.3.0")]),
+        ("an added source cannot replace the system or an app, whatever the version",
+         [ix("g80.core 1.5.0", "carplay 1.2.0"), ix("g80.core 99.0.0", "carplay 99.0.0", "weather 1.0.0")]),
+        ("two added sources with the same app: the one added first", [ix("g80.core 1.5.0"), ix("weather 1.0.0"), ix("weather 2.0.0", "notes 1.0.0")]),
+        ("nothing", []),
+    ]
+    (out / "cases" / "package_owners.json").write_text(json.dumps({
+        "generated": "tools/parity.py --export from g80installer.sources.package_owners",
+        "about": "indexes in order (default source first); expect: package id -> position of the index it comes from",
+        "cases": [{"name": n, "indexes": i, "expect": package_owners(i)} for n, i in merges]},
+        indent=2) + "\n", encoding="utf-8")
+
     # a signed TEST source (core 1.5.0, carplay sd-only, q20 sd+usb) and its packages
     # Reused when present: the .g80pkg zips' bytes depend on the zlib a Python was built with, and the card
     # vectors depend only on what is inside them. --fresh-source rebuilds them.
@@ -282,6 +301,7 @@ def export(out, reuse_source=None):
         shutil.copytree(reuse_source, src)
     else:
         helpers.build_local_signed_source(src)
+    helpers.write_listed_sources(src, [helpers.LISTED_EXAMPLE])
 
     # byte-exact card layouts from g80card.install_card (STATE time fixed)
     _fixed_stamp(g80card)

@@ -69,7 +69,7 @@ try:
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
-    rc = subprocess.call([str(exe), "--fake-drives", str(tmp / "drives"), "--config-dir", str(tmp / "cfg"),
+    rc = subprocess.call([str(exe), "--fake-drives", str(tmp / "drives"), "--config-dir", str(tmp / "cfg"), "--source", str(tmp / "source"),
                           "--tour-extra-source", str(tmp / "extra_source"), "--today", "2026-12-14",
                           "--screenshot-tour", str(out)])
     print("\n".join(sorted(p.name for p in out.glob("*.png"))))

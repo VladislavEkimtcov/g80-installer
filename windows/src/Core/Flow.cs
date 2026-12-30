@@ -27,6 +27,8 @@ namespace G80Apps
         public string Reason;
         public bool SelectedByDefault;
         public string InstalledVersion;
+        /// <summary>The added source it comes from; null: the default source.</summary>
+        public string SourceName;
 
         /// <summary>On the card in an older version than the one offered.</summary>
         public bool IsUpdate
@@ -158,6 +160,13 @@ namespace G80Apps
         public bool SourceChecking { get; private set; }
         public string SourceError { get; private set; }
         public string SourceStatus { get; private set; }
+        /// <summary>The third-party sources on offer; null: not loaded (yet).</summary>
+        public List<ListedSource> ListedSources { get; private set; }
+        public bool ListedLoading { get; private set; }
+        /// <summary>The check on screen was started from that list, not by address.</summary>
+        public bool SourceFromList { get; private set; }
+        Dictionary<string, string> appSources = new Dictionary<string, string>();
+        List<string> failedSources = new List<string>();
         FlowState returnFromSources = FlowState.Welcome;
         bool sourcesDirty;
 
@@ -473,6 +482,8 @@ namespace G80Apps
         {
             Dictionary<string, string> dirs = new Dictionary<string, string>();
             List<Pair<Dictionary<string, object>, string>> indexes = new List<Pair<Dictionary<string, object>, string>>();
+            List<string> addedNames = new List<string>();  // beside indexes: the name of an added source, else null
+            List<string> failed = new List<string>();
             if (overrideSource != null)
             {
                 string norm = Sources.Normalize(overrideSource);
@@ -489,15 +500,36 @@ namespace G80Apps
                 foreach (Source s in configured)
                 {
                     if (s.IsDefault && s.PubkeyText == null && hasCustom) continue;
-                    Dictionary<string, object> idx = Sources.Fetch(s, null, ConfigDir, null, true, true);
+                    Dictionary<string, object> idx;
+                    try
+                    {
+                        idx = Sources.Fetch(s, null, ConfigDir, null, true, true);
+                    }
+                    catch (Exception e)
+                    {
+                        // feature: sources.skip_failed
+                        if (s.IsDefault || indexes.Count == 0) throw;
+                        Log("added_source_failed url=" + s.Url + " error=" + e.Message);
+                        failed.Add(s.Name);
+                        continue;
+                    }
+                    addedNames.Add(s.IsDefault ? null : s.Name);
                     indexes.Add(new Pair<Dictionary<string, object>, string>(idx, Sources.LocalDir(Sources.Normalize(s.Url))));
                 }
             }
             Catalog c = new Catalog();
-            foreach (Pair<Dictionary<string, object>, string> ix in indexes)
+            List<Dictionary<string, object>> parsed = new List<Dictionary<string, object>>();
+            foreach (Pair<Dictionary<string, object>, string> ix in indexes) parsed.Add(ix.First);
+            Dictionary<string, int> owners = Sources.PackageOwners(parsed);
+            Dictionary<string, string> from = new Dictionary<string, string>();
+            foreach (KeyValuePair<string, int> kv in owners)
+                if (kv.Value < addedNames.Count && addedNames[kv.Value] != null) from[kv.Key] = addedNames[kv.Value];
+            for (int pos = 0; pos < indexes.Count; pos++)
             {
+                Pair<Dictionary<string, object>, string> ix = indexes[pos];
                 foreach (Dictionary<string, object> pkg in SourceIndex.Packages(ix.First))
                 {
+                    if (owners[Json.Str(pkg, "id") ?? ""] != pos) continue;
                     dirs[Json.Str(pkg, "id") + "\0" + Json.Str(pkg, "version")] = ix.Second;
                     string type = Json.Str(pkg, "type");
                     if (type == "system" && Json.Str(pkg, "id") == "g80.core")
@@ -511,7 +543,12 @@ namespace G80Apps
                     }
                 }
             }
-            lock (gate) pkgLocalDirs = dirs;
+            lock (gate)
+            {
+                pkgLocalDirs = dirs;
+                appSources = from;
+                failedSources = failed;
+            }
             return c;
         }
 
@@ -583,6 +620,8 @@ namespace G80Apps
                 a.SelectedByDefault = a.Allowed && (info.Apps.Contains(pid) || (pid == "carplay" && (media.Contains(info.Medium) || driveKindHint == "sd")));
                 string iv;
                 a.InstalledVersion = info.AppVersions.TryGetValue(pid, out iv) ? iv : null;
+                string sn;
+                a.SourceName = appSources.TryGetValue(pid, out sn) ? sn : null;
                 o.Add(a);
             }
             return o;
@@ -730,6 +769,7 @@ namespace G80Apps
                 if (info.Medium == "usb") s.Notes.Add(Planner.NonMapMediaWarning(kindHint));
                 if (info.CardState == "disarming") s.Notes.Add(T("card_interrupted_note"));
                 if (info.Kind == "map_card" && info.Apps.Count == 0 && cr != null && cr.Status == "installed") s.Notes.Add(T("card_reinstall_note"));
+                foreach (string n in failedSources) s.Notes.Add(T("card_source_failed", "name", n));
                 string w = SoftwareWarningText();
                 if (w != null) s.Notes.Add(w);
                 s.SpaceLine = T("card_space_line", "need", FlowText.FormatBytes(Plan != null ? Plan.RequiredBytes : 0), "free", FlowText.FormatBytes(info.FreeBytes));
@@ -1133,7 +1173,7 @@ namespace G80Apps
         // ---- sources
 
         // feature: sources.screen
-        public void OpenSources()
+        public void OpenSources(bool background = true)
         {
             if (IsBusy()) return;
             lock (gate)
@@ -1145,12 +1185,45 @@ namespace G80Apps
                 SourceStatus = null;
                 SourceChecking = false;
                 sourcesDirty = false;
+                ListedSources = null;
+                ListedLoading = true;
+                SourceFromList = false;
                 State = FlowState.Sources;
             }
             Emit("state_changed", "state", "sources");
+            Run(background, LoadListedSources);
         }
 
-        public void PreviewSource(string raw0, string pubkey = null, bool background = true)
+        // feature: sources.third_party
+        /// <summary>The list of third-party sources. Not getting it stops nothing: the screen says so.</summary>
+        void LoadListedSources()
+        {
+            List<ListedSource> listed = null;
+            try { listed = Sources.FetchListed(overrideSource); }
+            catch (Exception e) { Log("listed_sources_failed error=" + e.Message); }
+            bool show;
+            lock (gate)
+            {
+                ListedSources = listed;
+                ListedLoading = false;
+                show = State == FlowState.Sources;
+            }
+            if (show) Emit("listed_sources");
+        }
+
+        public bool IsSourceOn(string url)
+        {
+            string k = Sources.Key(url);
+            return SourcesList.Exists(delegate (Source s) { return Sources.Key(s.Url) == k; });
+        }
+
+        /// <summary>Turn on, first step: the source checked against the key in the list, then the owner confirms.</summary>
+        public void PreviewListedSource(ListedSource s, bool background = true)
+        {
+            PreviewSource(s.Url, s.PubkeyText, background, s);
+        }
+
+        public void PreviewSource(string raw0, string pubkey = null, bool background = true, ListedSource listed = null)
         {
             string raw = (raw0 ?? "").Trim();
             if (raw.Length == 0)
@@ -1161,16 +1234,17 @@ namespace G80Apps
             }
             lock (gate)
             {
+                SourceFromList = listed != null;
                 SourceChecking = true;
                 SourceError = null;
                 SourceStatus = T("sources_checking");
                 PendingSource = null;
             }
             Emit("state_changed", "state", "sources");
-            Run(background, delegate { RunPreviewSource(raw, pubkey); });
+            Run(background, delegate { RunPreviewSource(raw, pubkey, listed); });
         }
 
-        void RunPreviewSource(string raw, string pubkey)
+        void RunPreviewSource(string raw, string pubkey, ListedSource listed)
         {
             try
             {
@@ -1181,10 +1255,10 @@ namespace G80Apps
                 Dictionary<string, object> parsed = Sources.Fetch(null, norm, ConfigDir, pub, true, false);
                 SourcePreview preview = new SourcePreview();
                 preview.Url = norm;
-                preview.Name = Json.Str(parsed, "name") ?? norm;
+                preview.Name = listed != null ? listed.Name : Json.Str(parsed, "name") ?? norm;
                 preview.KeyId = pk.KeyIdHex;
                 preview.PubkeyText = pub;
-                preview.TrustWarning = T("sources_trust_warning");
+                preview.TrustWarning = T(listed != null ? "sources_third_warning" : "sources_trust_warning");
                 lock (gate)
                 {
                     SourceChecking = false;

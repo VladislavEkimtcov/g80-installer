@@ -22,6 +22,8 @@ struct AppOption {
     let reason: String?
     let selectedByDefault: Bool
     var installedVersion: String? = nil
+    /// The added source it comes from; nil: the default source.
+    var sourceName: String? = nil
 
     /// On the card in an older version than the one offered.
     var isUpdate: Bool {
@@ -141,6 +143,13 @@ final class Flow {
     private(set) var sourceChecking = false
     private(set) var sourceError: String?
     private(set) var sourceStatus: String?
+    /// The third-party sources on offer; nil: not loaded (yet).
+    private(set) var listedSources: [ListedSource]?
+    private(set) var listedLoading = false
+    /// The check on screen was started from that list, not by address.
+    private(set) var sourceFromList = false
+    private var appSources: [String: String] = [:]
+    private(set) var failedSources: [String] = []
     private var returnFromSources: FlowState = .welcome
     private var sourcesDirty = false
 
@@ -334,6 +343,8 @@ final class Flow {
     private func loadCatalog() throws -> (Meta?, [Meta]) {
         var dirs: [String: String?] = [:]
         var indexes: [(Meta, String?)] = []
+        var addedNames: [String?] = []  // beside indexes: the name of an added source, else nil
+        var failed: [String] = []
         if let o = overrideSource {
             let norm = Sources.normalize(o)
             if let ld = Sources.localDir(norm), FS.isDir(ld) {
@@ -347,14 +358,30 @@ final class Flow {
             let hasCustom = configured.contains { !$0.isDefault }
             for s in configured {
                 if s.isDefault && s.pubkeyText == nil && hasCustom { continue }
-                let idx = try Sources.fetch(source: s, url: nil, configDir: configDir)
+                let idx: Meta
+                do {
+                    idx = try Sources.fetch(source: s, url: nil, configDir: configDir)
+                } catch {
+                    // feature: sources.skip_failed
+                    if s.isDefault || indexes.isEmpty { throw error }
+                    log("added_source_failed url=\(s.url) error=\(error)")
+                    failed.append(s.name)
+                    continue
+                }
+                addedNames.append(s.isDefault ? nil : s.name)
                 indexes.append((idx, Sources.localDir(Sources.normalize(s.url))))
             }
         }
         var core: Meta?
         var apps: [Meta] = []
-        for (idx, ldir) in indexes {
+        let owners = Sources.packageOwners(indexes.map { $0.0 })
+        var from: [String: String] = [:]
+        for (id, pos) in owners where pos < addedNames.count {
+            if let n = addedNames[pos] { from[id] = n }
+        }
+        for (pos, (idx, ldir)) in indexes.enumerated() {
             for pkg in (idx["packages"] as? [Meta]) ?? [] {
+                if owners[(pkg["id"] as? String) ?? ""] != pos { continue }
                 dirs["\(pkg["id"] ?? "")\u{0}\(pkg["version"] ?? "")"] = ldir
                 let type = pkg["type"] as? String
                 if type == "system" && (pkg["id"] as? String) == "g80.core" {
@@ -366,7 +393,11 @@ final class Flow {
                 }
             }
         }
-        locked { pkgLocalDirs = dirs }
+        locked {
+            pkgLocalDirs = dirs
+            appSources = from
+            failedSources = failed
+        }
         return (core, apps)
     }
 
@@ -420,7 +451,8 @@ final class Flow {
                                  sizeBytes: size, description: (c["description"] as? String) ?? "", entry: c,
                                  allowed: allowed, reason: reason,
                                  selectedByDefault: defaultTick,
-                                 installedVersion: info.appVersions[pid]))
+                                 installedVersion: info.appVersions[pid],
+                                 sourceName: appSources[pid]))
         }
         return out
     }
@@ -532,6 +564,9 @@ final class Flow {
             if info.cardState == "disarming" { s.notes.append(t("card_interrupted_note")) }
             if info.kind == "map_card" && info.apps.isEmpty && cr?.status == "installed" {
                 s.notes.append(t("card_reinstall_note"))
+            }
+            for n in failedSources {
+                s.notes.append(t("card_source_failed", ["name": n]))
             }
             if let w = softwareWarningText() { s.notes.append(w) }
             s.spaceLine = t("card_space_line", ["need": formatBytes(plan?.requiredBytes ?? 0), "free": formatBytes(info.freeBytes)])
@@ -887,7 +922,7 @@ final class Flow {
     // MARK: sources
 
     // feature: sources.screen
-    func openSources() {
+    func openSources(background: Bool = true) {
         if isBusy() { return }
         locked {
             if state != .sources { returnFromSources = state }
@@ -897,12 +932,42 @@ final class Flow {
             sourceStatus = nil
             sourceChecking = false
             sourcesDirty = false
+            listedSources = nil
+            listedLoading = true
+            sourceFromList = false
             state = .sources
         }
         emit("state_changed", ["state": "sources"])
+        run(background: background) { self.loadListedSources() }
     }
 
-    func previewSource(_ raw0: String, pubkey: String? = nil, background: Bool = true) {
+    // feature: sources.third_party
+    /// The list of third-party sources. Not getting it stops nothing: the screen says so.
+    private func loadListedSources() {
+        var listed: [ListedSource]?
+        do {
+            listed = try Sources.fetchListed(overrideSource)
+        } catch {
+            log("listed_sources_failed error=\(error)")
+        }
+        let show: Bool = locked {
+            listedSources = listed
+            listedLoading = false
+            return state == .sources
+        }
+        if show { emit("listed_sources") }
+    }
+
+    func isSourceOn(_ url: String) -> Bool {
+        return sourcesList.contains { Sources.key($0.url) == Sources.key(url) }
+    }
+
+    /// Turn on, first step: the source checked against the key in the list, then the owner confirms.
+    func previewListedSource(_ s: ListedSource, background: Bool = true) {
+        previewSource(s.url, pubkey: s.pubkeyText, background: background, listed: s)
+    }
+
+    func previewSource(_ raw0: String, pubkey: String? = nil, background: Bool = true, listed: ListedSource? = nil) {
         let raw = raw0.trimmingCharacters(in: .whitespacesAndNewlines)
         if raw.isEmpty {
             locked { sourceError = t("err_source_fetch") }
@@ -910,16 +975,17 @@ final class Flow {
             return
         }
         locked {
+            sourceFromList = listed != nil
             sourceChecking = true
             sourceError = nil
             sourceStatus = t("sources_checking")
             pendingSource = nil
         }
         emit("state_changed", ["state": "sources"])
-        run(background: background) { self.runPreviewSource(raw, pubkey) }
+        run(background: background) { self.runPreviewSource(raw, pubkey, listed) }
     }
 
-    private func runPreviewSource(_ raw: String, _ pubkey: String?) {
+    private func runPreviewSource(_ raw: String, _ pubkey: String?, _ listed: ListedSource?) {
         do {
             let norm = Sources.normalize(raw)
             if Sources.isDefault(norm) {
@@ -928,8 +994,8 @@ final class Flow {
             let pub = try pubkey ?? Sources.discoverPubkey(norm)
             let pk = try Minisign.parsePubkey(pub)
             let parsed = try Sources.fetch(source: nil, url: norm, configDir: configDir, pubkey: pub, allowTofu: true, pinOnTofu: false)
-            let preview = SourcePreview(url: norm, name: (parsed["name"] as? String) ?? norm, keyId: pk.keyIdHex,
-                                        pubkeyText: pub, trustWarning: t("sources_trust_warning"))
+            let preview = SourcePreview(url: norm, name: listed?.name ?? (parsed["name"] as? String) ?? norm, keyId: pk.keyIdHex,
+                                        pubkeyText: pub, trustWarning: t(listed != nil ? "sources_third_warning" : "sources_trust_warning"))
             locked {
                 sourceChecking = false
                 pendingSource = preview

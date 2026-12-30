@@ -253,7 +253,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     private func handle(_ ev: FlowEvent) {
         switch ev.kind {
-        case "state_changed", "source_preview", "source_added", "backup_done", "error":
+        case "state_changed", "source_preview", "listed_sources", "source_added", "backup_done", "error":
             render()
         case "drives_updated":
             if flow.state == .insert { refreshInsert() }
@@ -398,6 +398,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             addSpacer(6, bodyStack)
             bodyStack.addArrangedSubview(cb)
             addSpacer(6, bodyStack)
+            if let from = o.sourceName {
+                label(t("card_app_from", ["source": from]), bottom: 6, indent: 28)
+            }
             if !o.allowed, let r = o.reason {
                 label(r, bottom: 8, indent: 28)
             }
@@ -495,10 +498,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             }
             addFull(row(views), top: 4, bottom: 6)
         }
-        let sep = NSBox()
-        sep.boxType = .separator
-        sep.translatesAutoresizingMaskIntoConstraints = false
-        addFull(sep, top: 14, bottom: 12)
+        separator()
+        renderThirdParty()
+        separator()
         label(t("sources_add_heading"), MainWindowController.headingFont, bottom: 8)
         label(t("sources_url_hint"), bottom: 6)
         let field = NSTextField(string: sourceField?.stringValue ?? "")
@@ -514,11 +516,51 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
         check.isEnabled = !flow.sourceChecking
         addFull(row([field, browse, check]), bottom: 10)
-        if let p = pending {
+        if !flow.sourceFromList { renderSourceCheck() }
+    }
+
+    private func separator() {
+        let sep = NSBox()
+        sep.boxType = .separator
+        sep.translatesAutoresizingMaskIntoConstraints = false
+        addFull(sep, top: 14, bottom: 12)
+    }
+
+    // feature: sources.third_party
+    private func renderThirdParty() {
+        label(t("sources_third_heading"), MainWindowController.headingFont, bottom: 8)
+        label(t("sources_third_body"), bottom: 10)
+        let listed = flow.listedSources
+        if listed?.isEmpty ?? true {
+            label(t(flow.listedLoading ? "sources_third_loading" : listed == nil ? "sources_third_failed" : "sources_third_none"), bottom: 6)
+        }
+        for s in listed ?? [] {
+            label(t("sources_third_row", ["name": s.name, "maintainer": s.maintainer, "description": s.description]), top: 6, bottom: 4)
+            var views: [NSView] = [button(t("btn_view_code")) {
+                if let u = URL(string: s.repo) { NSWorkspace.shared.open(u) }
+            }]
+            if flow.isSourceOn(s.url) {
+                let on = NSTextField(labelWithString: t("sources_third_on"))
+                on.font = MainWindowController.bodyBoldFont
+                views.append(on)
+            } else {
+                let b = button(t("btn_turn_on")) { [weak self] in self?.flow.previewListedSource(s) }
+                b.isEnabled = !flow.sourceChecking
+                views.append(b)
+            }
+            bodyStack.addArrangedSubview(row(views))
+            addSpacer(8, bodyStack)
+        }
+        if flow.sourceFromList { renderSourceCheck() }
+    }
+
+    /// The source just checked, waiting for the trust tick, and what the last step said.
+    private func renderSourceCheck() {
+        if let p = flow.pendingSource {
             label(p.name, MainWindowController.bodyBoldFont, top: 8, bottom: 4)
             label(t("sources_key_label", ["key_id": p.keyId]), bottom: 6)
             label(p.trustWarning, MainWindowController.bodyBoldFont, bottom: 8)
-            let add = button(t("btn_add_source"), primary: true) { [weak self] in
+            let add = button(t(flow.sourceFromList ? "btn_turn_on" : "btn_add_source"), primary: true) { [weak self] in
                 _ = self?.flow.confirmAddSource(trusted: self?.trustBox?.state == .on)
             }
             add.isEnabled = false

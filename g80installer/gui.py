@@ -5,6 +5,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, font as tkfont, messagebox, ttk
 from typing import Callable, Dict, List, Optional, Union
+import webbrowser
 
 from .flow import Flow, format_bytes, list_fake_drives, make_fake_eject
 from .texts import t
@@ -156,6 +157,7 @@ class G80App:
             if ev.kind in (
                 "state_changed",
                 "source_preview",
+                "listed_sources",
                 "source_added",
                 "backup_done",
                 "error",
@@ -493,6 +495,10 @@ class G80App:
                 command=partial(self._on_toggle_app, opt.id, var),
             )
             cb.pack(anchor="w", pady=(2, 2))
+            if opt.source_name:
+                self._add_label(
+                    body, t("card_app_from", source=opt.source_name), style="Body.TLabel", pady=(0, 6), padx=(36, 0)
+                )
             if not opt.allowed and opt.reason:
                 self._add_label(
                     body,
@@ -635,6 +641,9 @@ class G80App:
                 ).pack(side="right", padx=(10, 0))
 
         ttk.Separator(body, orient="horizontal").pack(fill="x", pady=(14, 12))
+        self._render_third_party(body)
+
+        ttk.Separator(body, orient="horizontal").pack(fill="x", pady=(14, 12))
         self._add_label(body, t("sources_add_heading"), style="Heading.TLabel", pady=(0, 8))
         self._add_label(body, t("sources_url_hint"), style="Body.TLabel", pady=(0, 6))
 
@@ -662,6 +671,45 @@ class G80App:
         if self.flow.pending_source is None:
             self._primary_button = check_btn
 
+        if not self.flow.source_from_list:
+            self._render_source_check(body)
+
+    # feature: sources.third_party
+    def _render_third_party(self, body: ttk.Frame) -> None:
+        self._add_label(body, t("sources_third_heading"), style="Heading.TLabel", pady=(0, 8))
+        self._add_label(body, t("sources_third_body"), style="Body.TLabel", pady=(0, 10))
+        listed = self.flow.listed_sources
+        if not listed:
+            key = "sources_third_loading" if self.flow.listed_loading else (
+                "sources_third_failed" if listed is None else "sources_third_none")
+            self._add_label(body, t(key), style="Body.TLabel", pady=(0, 6))
+        for src in listed or []:
+            self._add_label(
+                body,
+                t("sources_third_row", name=src.name, maintainer=src.maintainer, description=src.description),
+                style="Body.TLabel",
+                pady=(6, 4),
+            )
+            row = ttk.Frame(body)
+            row.pack(anchor="w", pady=(0, 8))
+            ttk.Button(
+                row, text=t("btn_view_code"), style="Link.TButton", command=partial(webbrowser.open, src.repo)
+            ).pack(side="left", padx=(0, 10))
+            if self.flow.is_source_on(src.url):
+                ttk.Label(row, text=t("sources_third_on"), style="BodyBold.TLabel").pack(side="left")
+            else:
+                ttk.Button(
+                    row,
+                    text=t("btn_turn_on"),
+                    style="Secondary.TButton",
+                    state="disabled" if self.flow.source_checking else "normal",
+                    command=partial(self.flow.preview_listed_source, src),
+                ).pack(side="left")
+        if self.flow.source_from_list:
+            self._render_source_check(body)
+
+    def _render_source_check(self, body: ttk.Frame) -> None:
+        """The source just checked, waiting for the trust tick, and what the last step said."""
         preview = self.flow.pending_source
         if preview is not None:
             self._add_label(body, preview.name, style="BodyBold.TLabel", pady=(8, 4))
@@ -675,7 +723,7 @@ class G80App:
             self._source_trust_var.set(False)
             add_btn = ttk.Button(
                 body,
-                text=t("btn_add_source"),
+                text=t("btn_turn_on" if self.flow.source_from_list else "btn_add_source"),
                 style="Primary.TButton",
                 state="disabled",
                 command=lambda: self.flow.confirm_add_source(

@@ -78,6 +78,7 @@ namespace G80Apps.Tests
                 new[] { "format_bytes.json", "cases" }, new[] { "semver.json", "valid" }, new[] { "semver.json", "compare" },
                 new[] { "update.json", "version_from_location" }, new[] { "update.json", "is_newer" },
                 new[] { "update_offer.json", "cases" }, new[] { "source_key.json", "cases" },
+                new[] { "package_owners.json", "cases" },
             };
             foreach (string[] fk in lists)
             {
@@ -191,6 +192,42 @@ namespace G80Apps.Tests
 
             t.Section("CRC-32");
             t.Eq((long)Crc32.Checksum(Encoding.ASCII.GetBytes("123456789")), 0xCBF43926L, "CRC-32 check value");
+
+            t.Section("the list of third-party sources (g80-platform tests/vectors/community)");
+            if (env.Platform != null)
+            {
+                string[] names = { "good", "empty", "unknown_field", "bad_sig", "bad_url", "bad_key", "listed_twice", "format2" };
+                int[] counts = { 2, 0, 2, -1, -1, -1, -1, -1 };
+                for (int i = 0; i < names.Length; i++)
+                {
+                    string d = FS.Join(env.Platform, "tests", "vectors", "community", names[i]);
+                    int got = -1;
+                    string why = "";
+                    try
+                    {
+                        got = SourceList.VerifyAndParse(FS.ReadBytes(FS.Join(d, "community.json")),
+                                                        FS.ReadTextReplacing(FS.Join(d, "community.json.minisig")),
+                                                        FS.ReadTextReplacing(FS.Join(d, "key.pub"))).Count;
+                    }
+                    catch (Exception e) { why = e.Message; }
+                    t.Eq(got, counts[i], names[i] + ": " + (counts[i] < 0 ? "refused (" + why + ")" : counts[i] + " sources"));
+                }
+            }
+            else
+            {
+                t.Skip("no g80-platform checkout (set G80_PLATFORM)");
+            }
+            foreach (Dictionary<string, object> c in TestUtil.Cases(TestUtil.LoadJson(FS.Join(env.Spec, "cases", "package_owners.json")), "cases"))
+            {
+                List<Dictionary<string, object>> ixs = new List<Dictionary<string, object>>();
+                foreach (object x in Json.List(c, "indexes")) ixs.Add((Dictionary<string, object>)x);
+                Dictionary<string, int> got = Sources.PackageOwners(ixs);
+                Dictionary<string, object> want = (Dictionary<string, object>)c["expect"];
+                bool agree = got.Count == want.Count;
+                foreach (KeyValuePair<string, object> kv in want)
+                    if (!got.ContainsKey(kv.Key) || got[kv.Key] != Json.IntValue(kv.Value)) agree = false;
+                t.True(agree, "which source a package comes from: " + c["name"]);
+            }
 
             t.Section("the signed TEST source (spec/vectors/source)");
             string src = FS.Join(env.Spec, "vectors", "source");

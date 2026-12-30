@@ -6,6 +6,84 @@ struct IndexError: Error, CustomStringConvertible {
     init(_ d: String) { description = d }
 }
 
+/// An entry of the default source's list of third-party sources (spec 91 section 5).
+struct ListedSource {
+    let url: String
+    let name: String
+    let maintainer: String
+    let repo: String
+    let description: String
+    let pubkeyText: String
+}
+
+// feature: sources.third_party
+/// community.json: g80card/community.py. One bad entry refuses the whole list, as in index.json.
+enum SourceList {
+    static func text(_ e: Meta, _ field: String, _ limit: Int, _ at: String) throws -> String {
+        guard let s = e[field] as? String, !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw IndexError("\(at).\(field)': must be a non-empty string")
+        }
+        if s.unicodeScalars.count > limit || s.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }) {
+            throw IndexError("\(at).\(field)': at most \(limit) characters, on one line")
+        }
+        return s
+    }
+
+    static func parse(_ data: Data) throws -> [ListedSource] {
+        guard String(data: data, encoding: .utf8) != nil, let obj = (try? JSON.parse(data)) as? Meta else {
+            throw IndexError("rule 'json': invalid JSON")
+        }
+        guard let f = JSON.intValue(obj["format"]) else {
+            throw IndexError("rule 'format': must be integer 1")
+        }
+        if f != 1 {
+            throw IndexError("rule 'format': this list needs a newer installer (format \(f))")
+        }
+        try SourceIndex.validateUTCTimestamp(obj["updated"])
+        guard let entries = obj["sources"] as? [Any] else {
+            throw IndexError("rule 'sources': must be a list")
+        }
+        var seen = Set<String>()
+        var out: [ListedSource] = []
+        for (i, raw) in entries.enumerated() {
+            let at = "rule 'sources[\(i)]"
+            guard let e = raw as? Meta else {
+                throw IndexError("\(at)': entry must be a JSON object")
+            }
+            let name = try text(e, "name", 60, at)
+            let maintainer = try text(e, "maintainer", 60, at)
+            let description = try text(e, "description", 200, at)
+            try SourceIndex.validateHttpsURL(e["url"], "\(at).url'")
+            let url = e["url"] as! String
+            if !url.hasSuffix("/") || url.contains("?") || url.contains("#") {
+                throw IndexError("\(at).url': must be the source's base address, ending in '/'")
+            }
+            try SourceIndex.validateHttpsURL(e["repo"], "\(at).repo'")
+            guard let key = e["pubkey"] as? String, !key.isEmpty,
+                  !key.unicodeScalars.contains(where: { CharacterSet.whitespacesAndNewlines.contains($0) }) else {
+                throw IndexError("\(at).pubkey': must be the base64 line of the source's .pub file")
+            }
+            let pub = "untrusted comment: minisign public key\n\(key)\n"
+            do {
+                _ = try Minisign.parsePubkey(pub)
+            } catch {
+                throw IndexError("\(at).pubkey': \(error)")
+            }
+            if !seen.insert(Sources.key(url)).inserted {
+                throw IndexError("rule 'unique url': \(url) is listed twice")
+            }
+            out.append(ListedSource(url: url, name: name, maintainer: maintainer, repo: e["repo"] as! String,
+                                    description: description, pubkeyText: pub))
+        }
+        return out
+    }
+
+    static func verifyAndParse(_ data: Data, minisig: String, pubkey: String) throws -> [ListedSource] {
+        try Minisign.verify(data, minisig: minisig, pubkey: pubkey)
+        return try parse(data)
+    }
+}
+
 enum SourceIndex {
     static func validateUTCTimestamp(_ v: Any?) throws {
         guard let s = v as? String,

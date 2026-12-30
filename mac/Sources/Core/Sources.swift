@@ -267,6 +267,40 @@ enum Sources {
         return true
     }
 
+    // feature: sources.third_party
+    /// fetch_listed: community.json, signed with the default source's key. `source` (a dev override) replaces
+    /// the default source, with the key found there.
+    static func fetchListed(_ source: String?) throws -> [ListedSource] {
+        var base = defaultURL
+        let pub: String
+        if let s = source, !isDefault(s) {
+            base = normalize(s)
+            pub = try discoverPubkey(base)
+        } else {
+            pub = try loadDefaultPubkey()
+        }
+        let data = try fetchRelative(base, "community.json")
+        let sig = try fetchRelative(base, "community.json.minisig")
+        do {
+            return try SourceList.verifyAndParse(data, minisig: String(data: sig, encoding: .utf8) ?? "", pubkey: pub)
+        } catch {
+            throw SourceError("list verification failed for \(base): \(error)")
+        }
+    }
+
+    // feature: sources.first_wins
+    /// package_owners: which index each package id comes from, the first that lists it (spec 91 section 6).
+    static func packageOwners(_ indexes: [Meta]) -> [String: Int] {
+        var owners: [String: Int] = [:]
+        for (pos, idx) in indexes.enumerated() {
+            for pkg in (idx["packages"] as? [Meta]) ?? [] {
+                let id = (pkg["id"] as? String) ?? ""
+                if owners[id] == nil { owners[id] = pos }
+            }
+        }
+        return owners
+    }
+
     /// fetch(): verify and parse a source's index. A pinned source refuses any other key.
     static func fetch(source: Source?, url urlIn: String?, configDir: String, pubkey: String? = nil,
                       allowTofu: Bool = true, pinOnTofu: Bool = true) throws -> Meta {

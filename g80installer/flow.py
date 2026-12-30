@@ -24,17 +24,21 @@ from .plan import Plan, make_plan, non_map_media_warning
 from .recognize import CardInfo, RecognizeError, inspect
 from .sources import (
     DEFAULT_SOURCE_URL,
+    ListedSource,
     Source,
     SourceError,
     _discover_pubkey,
     _local_dir_from_source,
     add_source,
     fetch,
+    fetch_listed,
     fetch_local_folder,
     is_default_source,
     list_sources,
     normalize_source_url,
+    package_owners,
     remove_source,
+    source_key,
 )
 from .texts import t
 
@@ -135,6 +139,7 @@ class AppOption:
     reason: Optional[str]
     selected_by_default: bool
     installed_version: Optional[str] = None  # on the card now (None: not there, or not known)
+    source_name: Optional[str] = None  # the added source it comes from; None: the default source
 
     @property
     def is_update(self) -> bool:
@@ -282,6 +287,11 @@ class Flow:
         self.source_checking: bool = False
         self.source_error: Optional[str] = None
         self.source_status: Optional[str] = None
+        self.listed_sources: Optional[List[ListedSource]] = None  # None: not loaded (yet)
+        self.listed_loading: bool = False
+        self.source_from_list: bool = False  # the check on screen was started from that list, not by address
+        self._app_sources: Dict[str, str] = {}  # app id -> name of the added source it comes from
+        self.failed_sources: List[str] = []  # added sources that did not load, by name
         self._return_from_sources: str = "welcome"
         self._sources_dirty: bool = False
 
@@ -492,6 +502,8 @@ class Flow:
         """Fetch and merge verified packages from configured source(s)."""
         self._pkg_local_dirs.clear()
         indexes: List[Tuple[Dict[str, Any], Optional[Path]]] = []
+        added_names: List[Optional[str]] = []  # beside indexes: the name of an added source, else None
+        failed: List[str] = []
 
         if self._override_source is not None:
             norm = normalize_source_url(self._override_source)
@@ -514,14 +526,33 @@ class Flow:
             for src in configured:
                 if src.is_default and src.pubkey_text is None and has_custom:
                     continue
-                idx = fetch(src, config_dir=self.config_dir, opener=self._opener)
+                try:
+                    idx = fetch(src, config_dir=self.config_dir, opener=self._opener)
+                except SourceError as exc:
+                    # feature: sources.skip_failed
+                    if src.is_default or not indexes:
+                        raise
+                    self._log(f"added_source_failed url={src.url} error={exc}")
+                    failed.append(src.name)
+                    continue
                 local_dir = _local_dir_from_source(normalize_source_url(src.url))
                 indexes.append((idx, local_dir))
+                added_names.append(None if src.is_default else src.name)
 
         core_entry: Optional[Dict[str, Any]] = None
         all_apps: List[Dict[str, Any]] = []
-        for idx, ldir in indexes:
+        owners = package_owners([idx for idx, _ in indexes])
+        with self._lock:
+            self.failed_sources = failed
+            self._app_sources = {
+                pid: str(added_names[pos])
+                for pid, pos in owners.items()
+                if pos < len(added_names) and added_names[pos] is not None
+            }
+        for pos, (idx, ldir) in enumerate(indexes):
             for pkg in idx.get("packages", []):
+                if owners[str(pkg.get("id"))] != pos:
+                    continue
                 key = (str(pkg.get("id")), str(pkg.get("version")))
                 self._pkg_local_dirs[key] = ldir
                 if pkg.get("type") == "system" and pkg.get("id") == "g80.core":
@@ -613,6 +644,7 @@ class Flow:
                     reason=reason,
                     selected_by_default=default_tick,
                     installed_version=card_info.app_versions.get(pid),
+                    source_name=self._app_sources.get(pid),
                 )
             )
         return options
@@ -777,6 +809,8 @@ class Flow:
             and cr.status == "installed"
         ):
             notes.append(t("card_reinstall_note"))
+        for name in self.failed_sources:
+            notes.append(t("card_source_failed", name=name))
 
         sw_warning = self._software_warning_text()
         if sw_warning:
@@ -1152,7 +1186,7 @@ class Flow:
 
     # --- Sources ---
 
-    def open_sources(self) -> None:
+    def open_sources(self, *, background: bool = True) -> None:
         if self.is_busy():
             return
         with self._lock:
@@ -1163,8 +1197,33 @@ class Flow:
             self.source_status = None
             self.source_checking = False
             self._sources_dirty = False
+            self.listed_sources = None
+            self.listed_loading = True
+            self.source_from_list = False
             self.state = "sources"
         self._emit("state_changed", state="sources")
+        self._run_task(self._load_listed_sources, background=background)
+
+    # feature: sources.third_party
+    def _load_listed_sources(self) -> None:
+        """The list of third-party sources. Not getting it stops nothing: the screen says so."""
+        listed: Optional[List[ListedSource]] = None
+        try:
+            listed = fetch_listed(self._override_source, opener=self._opener)
+        except Exception as exc:  # noqa: BLE001 - whatever it is, only the list is missing
+            self._log(f"listed_sources_failed error={exc}")
+        with self._lock:
+            self.listed_sources = listed
+            self.listed_loading = False
+        if self.state == "sources":
+            self._emit("listed_sources")
+
+    def is_source_on(self, url: str) -> bool:
+        return any(source_key(s.url) == source_key(url) for s in self.sources_list)
+
+    def preview_listed_source(self, listed: ListedSource, *, background: bool = True) -> None:
+        """Turn on, first step: the source checked against the key in the list, then the owner confirms."""
+        self.preview_source(listed.url, pubkey_text=listed.pubkey_text, background=background, listed=listed)
 
     def preview_source(
         self,
@@ -1172,6 +1231,7 @@ class Flow:
         *,
         pubkey_text: Optional[str] = None,
         background: bool = True,
+        listed: Optional[ListedSource] = None,
     ) -> None:
         raw = str(url_or_path).strip()
         if not raw:
@@ -1180,17 +1240,20 @@ class Flow:
             self._emit("error", message=self.source_error)
             return
         with self._lock:
+            self.source_from_list = listed is not None
             self.source_checking = True
             self.source_error = None
             self.source_status = t("sources_checking")
             self.pending_source = None
         self._emit("state_changed", state="sources")
         self._run_task(
-            lambda: self._run_preview_source(raw, pubkey_text),
+            lambda: self._run_preview_source(raw, pubkey_text, listed),
             background=background,
         )
 
-    def _run_preview_source(self, raw: str, pubkey_text: Optional[str]) -> None:
+    def _run_preview_source(
+        self, raw: str, pubkey_text: Optional[str], listed: Optional[ListedSource] = None
+    ) -> None:
         try:
             norm = normalize_source_url(raw)
             if is_default_source(norm):
@@ -1207,10 +1270,10 @@ class Flow:
             )
             preview = SourcePreview(
                 url=norm,
-                name=str(parsed.get("name") or norm),
+                name=listed.name if listed is not None else str(parsed.get("name") or norm),
                 key_id=pk.key_id.hex(),
                 pubkey_text=pub,
-                trust_warning=t("sources_trust_warning"),
+                trust_warning=t("sources_third_warning" if listed is not None else "sources_trust_warning"),
             )
             with self._lock:
                 self.source_checking = False

@@ -50,7 +50,7 @@ func coreTests(_ t: T, _ env: TestEnv) {
     t.section("spec/cases")
     for (file, key) in [("format_bytes.json", "cases"), ("semver.json", "valid"), ("semver.json", "compare"),
                         ("update.json", "version_from_location"), ("update.json", "is_newer"),
-                        ("update_offer.json", "cases"), ("source_key.json", "cases")] {
+                        ("update_offer.json", "cases"), ("source_key.json", "cases"), ("package_owners.json", "cases")] {
         let n = (loadJSON(FS.join(env.spec, "cases", file))[key] as? [Any])?.count ?? 0
         t.ok(n > 0, "spec/cases/\(file) has \(key) cases (\(n))")
     }
@@ -152,6 +152,30 @@ func coreTests(_ t: T, _ env: TestEnv) {
         }
     } else {
         t.skip("no g80-platform checkout (set G80_PLATFORM)")
+    }
+
+    t.section("the list of third-party sources (g80-platform tests/vectors/community)")
+    if let plat = env.platform {
+        for (name, count) in [("good", 2), ("empty", 0), ("unknown_field", 2), ("bad_sig", -1), ("bad_url", -1),
+                              ("bad_key", -1), ("listed_twice", -1), ("format2", -1)] {
+            let d = FS.join(plat, "tests", "vectors", "community", name)
+            var got = -1
+            var why = ""
+            do {
+                got = try SourceList.verifyAndParse(FS.readData(FS.join(d, "community.json")),
+                                                    minisig: FS.readTextReplacing(FS.join(d, "community.json.minisig")),
+                                                    pubkey: FS.readTextReplacing(FS.join(d, "key.pub"))).count
+            } catch {
+                why = "\(error)"
+            }
+            t.eq(got, count, "\(name): \(count < 0 ? "refused (\(why))" : "\(count) sources")")
+        }
+    } else {
+        t.skip("no g80-platform checkout (set G80_PLATFORM)")
+    }
+    for c in loadJSON(FS.join(env.spec, "cases", "package_owners.json"))["cases"] as? [[String: Any]] ?? [] {
+        let want = (c["expect"] as! [String: Any]).mapValues { ($0 as! NSNumber).intValue }
+        t.eq(Sources.packageOwners(c["indexes"] as! [Meta]), want, "which source a package comes from: \(c["name"]!)")
     }
 
     t.section("the signed TEST source (spec/vectors/source)")

@@ -353,6 +353,33 @@ namespace G80Apps.Tests
             t.Eq(sf.SourcesList.Count, 1, "gone");
             sf.PreviewSource("https://", null, false);
             t.Ok(sf.SourceError != null, "a bad address says so in plain words", sf.SourceError);
+
+            t.Section("flow: third-party sources");
+            string vec = FS.Join(env.Spec, "vectors", "source");
+            Flow lf = new Flow(env.Scratch("flow_listed"), delegate { return new List<Drive>(); }, delegate (string m) { }, vec, delegate { return "2026-12-17"; });
+            lf.OpenSources(false);
+            t.True(lf.ListedSources != null && lf.ListedSources.Count == 1 && lf.ListedSources[0].Name == "Sam's G80 Apps", "the list is shown");
+            t.True(!lf.IsSourceOn(lf.ListedSources[0].Url) && lf.SourcesList.Count == 1, "and nothing on it is on");
+            sf.OpenSources(false);
+            t.True(sf.ListedSources == null && !sf.ListedLoading && sf.State == FlowState.Sources, "no list: only a line on the screen");
+
+            string two = env.Scratch("flow_two"), one = env.Scratch("two_first"), other = env.Scratch("two_second"), drives = env.Scratch("two_drives");
+            TestUtil.CopyTree(vec, one);
+            TestUtil.CopyTree(vec, other);
+            FS.Mkdirs(FS.Join(drives, "USB_STICK"));
+            Sources.Add(one, null, "First", two);
+            Sources.Add(other, null, "Second", two);
+            Flow tf = new Flow(two, delegate { return Drives.ListFake(drives); }, delegate (string m) { }, null, delegate { return "2026-12-17"; });
+            tf.NextFromWelcome(true, false);
+            t.True(tf.AppOptions.Count == 2 && tf.AppOptions.TrueForAll(delegate (AppOption o) { return o.SourceName == "First"; }),
+                   "the same apps in two added sources: the first one's");
+            Directory.Delete(other, true);
+            tf.SelectDrive(tf.Drives[0], false);
+            t.Eq(tf.AppOptions.Count, 2, "an added source that is gone stops nothing");
+            t.True(tf.GetCardSummary().Notes.Contains(Texts.T("card_source_failed", "name", "Second")), "and is named on the card screen");
+            Directory.Delete(one, true);
+            tf.SelectDrive(tf.Drives[0], false);
+            t.True(tf.State == FlowState.Error, "no source left at all: the error screen");
         }
 
         static void EmptySource(T t, TestEnv env, string mapCard)

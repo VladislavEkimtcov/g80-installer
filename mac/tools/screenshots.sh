@@ -58,6 +58,6 @@ PY
 rm -rf "$out"
 mkdir -p "$out"
 G80_DEFAULT_PUBKEY_FILE=$repo/tests/fixtures/default_placeholder.pub \
-    "$app/Contents/MacOS/G80 Apps" --fake-drives "$tmp/drives" --config-dir "$tmp/cfg" \
+    "$app/Contents/MacOS/G80 Apps" --fake-drives "$tmp/drives" --config-dir "$tmp/cfg" --source "$tmp/source" \
     --tour-extra-source "$tmp/extra_source" --today 2026-12-14 --screenshot-tour "$out"
 ls "$out"
