@@ -16,7 +16,7 @@ from g80installer.factory import BACKUP, XML, block, factory_update, unblock
 from g80installer.plan import make_plan
 from g80installer.recognize import inspect
 
-from .helpers import build_local_signed_source, make_synthetic_map_card
+from tests.helpers import build_local_signed_source, make_synthetic_map_card
 
 
 def version(path):
