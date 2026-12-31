@@ -179,12 +179,32 @@ func driveTests(_ t: T, _ env: TestEnv) {
     t.ok(!Drives.list().contains { $0.mount == mount }, "disk images are not offered to owners")
     setenv("G80_ALLOW_DISK_IMAGES", "1", 1)
 
+    // what Finder and macOS leave on a FAT card: a "._" file for a file's extended attributes, and one on its own.
+    // Looked for with stat, not with a listing: the listing is what missed them (issue g80-platform#2)
+    let notes = FS.join(mount, "notes.txt")
+    try? FS.writePlain(notes, Data("mine".utf8))
+    let tag = run("/usr/bin/xattr", ["-w", "com.example.g80", "1", notes])
+    t.eq(tag.0, 0, "an attribute set on a file")
+    let sweep = [FS.join(mount, "._notes.txt"), FS.join(mount, "._orphan"), FS.join(mount, "g80apps", "q20", "._left")]
+    try? FS.writePlain(sweep[1], Data("x".utf8))
+    try? FS.writePlain(sweep[2], Data("x".utf8))
+    t.ok(sweep.allSatisfy { FS.lexists($0) }, "._ files are on the card")
+    let listed = (try? FS.listdir(mount)) ?? []
+    t.ok(listed.contains("._notes.txt") && listed.contains("._orphan"), "the listing shows them")
+    t.eq(Applier.cleanDotUnderscore(mount), 3, "the sweep removes all three")
+    t.ok(sweep.allSatisfy { !FS.lexists($0) }, "and they are gone")
+    t.eq((try? FS.readData(notes)) ?? Data(), Data("mine".utf8), "the file itself stays")
+    _ = run("/usr/bin/xattr", ["-w", "com.example.g80", "1", notes])
+    try? FS.writePlain(sweep[1], Data("x".utf8))
+    try? FS.remove(FS.join(mount, "g80apps"))
+
     let flow = Flow(configDir: FS.join(work, "cfg"), listDrives: { Drives.list().filter { $0.mount == mount } },
                     overrideSource: FS.join(env.spec, "vectors", "source"), today: { "2026-12-17" })
     flow.nextFromWelcome(background: false)
     t.eq(flow.state, .card, "the stick is read")
     flow.toggleApp("q20", true)
     t.ok(flow.startInstall(background: false), "Install starts")
+    t.ok((flow.applyReport?.removedDotFiles ?? 0) >= 2, "Install removes them too (\(flow.applyReport?.removedDotFiles ?? 0))")
     t.eq(flow.state, .done, "done on a real FAT volume (\(flow.errorMessage))")
     t.eq(flow.ejectWarning, nil, "ejected with the native unmount + eject")
     t.ok(!FS.isDir(mount) || ((try? FS.listdir(mount)) ?? []).isEmpty, "the volume is gone")
@@ -200,6 +220,7 @@ func driveTests(_ t: T, _ env: TestEnv) {
         dots += files.filter { $0.hasPrefix("._") }.map { FS.join(dir, $0) }
         return dirs.filter { !$0.hasPrefix(".") || $0 == ".installer" }
     }
+    t.ok(!FS.lexists(FS.join(m2, "._notes.txt")) && !FS.lexists(FS.join(m2, "._orphan")), "after re-attach: no ._ files at the root")
     t.ok(names.contains("g80apps") && names.contains("AppUpgrade"), "after re-attach: apps and our AppUpgrade are there")
     t.ok(dots.isEmpty, "no ._ AppleDouble files anywhere we wrote (\(dots.prefix(3)))")
     let st = try? Card.state(m2)

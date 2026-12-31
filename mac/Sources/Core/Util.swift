@@ -57,9 +57,24 @@ enum FS {
         return stat(p, &st) == 0 ? Int64(st.st_size) : 0
     }
 
-    /// os.listdir(): names only, no "." / "..", unsorted.
+    /// os.listdir(): names only, no "." / "..", unsorted. readdir(3), as Python does it: on a FAT card
+    /// FileManager.contentsOfDirectory leaves out the "._" files, the very ones the sweep has to find.
     static func listdir(_ p: String) throws -> [String] {
-        return try FileManager.default.contentsOfDirectory(atPath: p)
+        guard let dir = opendir(p) else {
+            throw POSIXFailure(op: "opendir", path: p, code: errno)
+        }
+        defer { closedir(dir) }
+        var names: [String] = []
+        while true {
+            errno = 0
+            guard let e = readdir(dir) else {
+                if errno != 0 { throw POSIXFailure(op: "readdir", path: p, code: errno) }
+                return names
+            }
+            let nameOffset = MemoryLayout<dirent>.offset(of: \dirent.d_name)!
+            let name = String(cString: UnsafeRawPointer(e).advanced(by: nameOffset).assumingMemoryBound(to: CChar.self))
+            if name != "." && name != ".." { names.append(name) }
+        }
     }
 
     static func join(_ parts: String...) -> String {

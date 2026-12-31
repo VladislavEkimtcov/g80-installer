@@ -145,7 +145,7 @@ final class Updater {
             try? FS.remove(unpack)
             try FS.mkdirs(unpack)
             guard runDitto(["-x", "-k", downloadPath, unpack]) else { return }
-            guard let app = ((try? FS.listdir(unpack)) ?? []).first(where: { $0.hasSuffix(".app") }) else { return }
+            guard let app = ((try? FS.listdir(unpack)) ?? []).first(where: { !$0.hasPrefix(".") && $0.hasSuffix(".app") }) else { return }
             let staged = FS.join(unpack, app)
             guard validateBundle(staged, expectVersion: tag) else { return }
             try? FS.remove(newPath)

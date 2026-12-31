@@ -90,7 +90,7 @@ may ship with `windows=⏳`.
 | `card.templates` | A blank stick gets root files made from the core's SUPPORTED line | ✅ | ✅ | ✅ | Vector: `blank_stick_arm` |
 | `apply.verify` | After a sync, every written file is read back and its SHA-256 checked | ✅ | ✅ | ✅ |  |
 | `apply.sync` | Flushes only the volume it writes, so a slow or sleeping network drive on the computer does not hold up the card (0.5.1) | ✅ | ✅ | ✅ | Reference: `g80card.sync_volume`. macOS `sync_volume_np` with FULLSYNC and WAIT (the card's own write cache, too), Linux `syncfs`; a whole-system `sync()` only where the file system has no such call. It took 20 s to 2 min per step with a slow SMB drive mounted, 0.02 s now. Windows always flushed file by file |
-| `apply.clean_dot_files` | Removes `._*` files at the root and under `g80apps/` | ✅ | ✅ | ✅ | Mac writes with plain `write(2)`, so it makes none; the sweep stays for files copied by Finder |
+| `apply.clean_dot_files` | Removes `._*` files at the root and under `g80apps/` | ✅ | ✅ | ✅ | Mac: until 0.8.0 the sweep found none on a FAT card, because `FileManager.contentsOfDirectory` leaves `._` names out there, and the car then refused the card ("NO CHANGE MADE", g80-platform issue 2); since 0.8.1 it lists with `readdir`. The `--disk-image` test puts such files on a real FAT32 volume |
 | `card.remove` | Remove Apps from my car: arm restore, the apps on the card kept | ✅ | ✅ | ✅ |  |
 | `card.backup` | Back up the whole card to a folder (not inside the card) | ✅ | ✅ | ✅ |  |
 | `report.zip` | Save a report: installer logs and the card's `g80probe/` | ✅ | ✅ | ✅ |  |
