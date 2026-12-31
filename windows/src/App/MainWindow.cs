@@ -394,22 +394,7 @@ namespace G80Apps.App
                 foreach (string line in s.Updates) Label(line, BodySize, true, 0, 4, 20, null);
                 Label(T("card_updates_nudge"), BodySize, false, 4, 12, 0, null);
             }
-            Heading(T("card_apps_heading"), 8, 8);
-            foreach (AppOption o0 in Flow.AppOptions)
-            {
-                AppOption o = o0;
-                string text = o.IsUpdate
-                    ? T("card_app_row_update", "name", o.Name, "old", o.InstalledVersion ?? "", "version", o.Version, "size", FlowText.FormatBytes(o.SizeBytes))
-                    : T("card_app_row", "name", o.Name, "version", o.Version, "size", FlowText.FormatBytes(o.SizeBytes));
-                CheckBox cb = BigCheck(text);
-                cb.IsChecked = Flow.SelectedAppIds.Contains(o.Id);
-                cb.IsEnabled = o.Allowed;
-                cb.Margin = new Thickness(0, 6, 0, 6);
-                cb.Click += delegate { Flow.ToggleApp(o.Id, cb.IsChecked == true); };
-                body.Children.Add(cb);
-                if (o.SourceName != null) Label(T("card_app_from", "source", o.SourceName), BodySize, false, 0, 6, 28, null);
-                if (!o.Allowed && o.Reason != null) Label(o.Reason, BodySize, false, 0, 8, 28, null);
-            }
+            RenderAppOrder(s);
             Label(s.SpaceLine, BodySize, false, 12, 6, 0, null);
             if (s.BlockerText != null) Bold(s.BlockerText, 0, 10, null);
             WrapPanel links = new WrapPanel();
@@ -429,6 +414,141 @@ namespace G80Apps.App
         {
             MessageBoxResult r = MessageBox.Show(this, T("card_remove_confirm_body"), T("card_remove_confirm_title"), MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (r == MessageBoxResult.Yes) Flow.StartRemove(true);
+        }
+
+        // feature: card.app_order
+        // The app list: a grip (three bars) on each row drags it to a new place in the launcher order; a line shows
+        // where it will land. Reset A-Z is offered once the user has an order of their own.
+        readonly List<FrameworkElement> appRows = new List<FrameworkElement>();
+        StackPanel appList;
+        Border appDropMark;
+        int appDragFrom = -1, appDragSlot = -1;
+
+        void RenderAppOrder(CardSummary s)
+        {
+            bool canReorder = Flow.AppOptions.Count >= 2;
+            DockPanel head = new DockPanel();
+            head.Margin = new Thickness(0, 8, 0, canReorder ? 4 : 8);
+            if (s.CustomOrder)
+            {
+                Button reset = MakeButton(T("btn_sort_az"), false, delegate { Flow.ResetAppOrder(); });
+                DockPanel.SetDock(reset, System.Windows.Controls.Dock.Right);
+                head.Children.Add(reset);
+            }
+            head.Children.Add(new TextBlock
+            {
+                Text = T("card_apps_heading"),
+                FontSize = HeadingSize,
+                FontWeight = FontWeights.Bold,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            body.Children.Add(head);
+            if (canReorder) Label(T("card_apps_order_hint"), BodySize, false, 0, 8, 0, null);
+
+            appRows.Clear();
+            appDragFrom = -1;
+            appDragSlot = -1;
+            appDropMark = new Border { Height = 4, Margin = new Thickness(0, 1, 0, 1), Background = SystemColors.HighlightBrush, CornerRadius = new CornerRadius(2) };
+            appList = new StackPanel();
+            appList.MouseMove += AppListMouseMove;
+            appList.MouseLeftButtonUp += AppListMouseUp;
+            body.Children.Add(appList);
+            for (int i = 0; i < Flow.AppOptions.Count; i++)
+            {
+                AppOption o = Flow.AppOptions[i];
+                int index = i;
+                string text = o.IsUpdate
+                    ? T("card_app_row_update", "name", o.Name, "old", o.InstalledVersion ?? "", "version", o.Version, "size", FlowText.FormatBytes(o.SizeBytes))
+                    : T("card_app_row", "name", o.Name, "version", o.Version, "size", FlowText.FormatBytes(o.SizeBytes));
+                Grid row = new Grid();
+                row.Margin = new Thickness(0, 2, 0, 2);
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition());
+                TextBlock grip = new TextBlock
+                {
+                    Text = "\u2261",
+                    FontSize = HeadingSize,
+                    Padding = new Thickness(6, 0, 14, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = canReorder ? SystemColors.GrayTextBrush : SystemColors.InactiveCaptionTextBrush,
+                    Cursor = canReorder ? Cursors.SizeNS : Cursors.Arrow
+                };
+                if (canReorder)
+                {
+                    grip.MouseLeftButtonDown += delegate (object sender, MouseButtonEventArgs e)
+                    {
+                        appDragFrom = index;
+                        appDragSlot = index;
+                        grip.CaptureMouse();
+                        e.Handled = true;
+                    };
+                }
+                Grid.SetColumn(grip, 0);
+                row.Children.Add(grip);
+                StackPanel content = new StackPanel();
+                CheckBox cb = BigCheck(text);
+                cb.IsChecked = Flow.SelectedAppIds.Contains(o.Id);
+                cb.IsEnabled = o.Allowed;
+                cb.Margin = new Thickness(0, 4, 0, 4);
+                cb.Click += delegate { Flow.ToggleApp(o.Id, cb.IsChecked == true); };
+                content.Children.Add(cb);
+                if (o.SourceName != null) content.Children.Add(MakeLine(T("card_app_from", "source", o.SourceName), 28, 6));
+                if (!o.Allowed && o.Reason != null) content.Children.Add(MakeLine(o.Reason, 28, 8));
+                Grid.SetColumn(content, 1);
+                row.Children.Add(content);
+                appRows.Add(row);
+                appList.Children.Add(row);
+            }
+        }
+
+        TextBlock MakeLine(string text, double indent, double bottom)
+        {
+            TextBlock l = new TextBlock();
+            l.Text = text ?? "";
+            l.TextWrapping = TextWrapping.Wrap;
+            l.FontSize = BodySize;
+            l.Margin = new Thickness(indent, 0, 0, bottom);
+            return l;
+        }
+
+        // feature: card.app_order
+        /// <summary>The slot (0..rows) the pointer is over: before the first row whose middle is below it.</summary>
+        int AppSlotAt(Point p)
+        {
+            for (int k = 0; k < appRows.Count; k++)
+            {
+                Point top = appRows[k].TranslatePoint(new Point(0, 0), appList);
+                if (p.Y < top.Y + appRows[k].ActualHeight / 2) return k;
+            }
+            return appRows.Count;
+        }
+
+        // feature: card.app_order
+        void AppListMouseMove(object sender, MouseEventArgs e)
+        {
+            if (appDragFrom < 0 || e.LeftButton != MouseButtonState.Pressed) return;
+            int slot = AppSlotAt(e.GetPosition(appList));
+            if (slot == appDragSlot) return;
+            appDragSlot = slot;
+            appList.Children.Remove(appDropMark);
+            appList.Children.Insert(slot, appDropMark);
+        }
+
+        // feature: card.app_order
+        void AppListMouseUp(object sender, MouseButtonEventArgs e)
+        {
+            if (appDragFrom < 0) return;
+            int from = appDragFrom, slot = appDragSlot;
+            appDragFrom = -1;
+            appDragSlot = -1;
+            appList.Children.Remove(appDropMark);
+            // the slot is before a row; once the dragged row is out of the way, the place it lands at is one less
+            int to = slot > from ? slot - 1 : slot;
+            if (to != from && from < Flow.AppOptions.Count)
+                Flow.MoveApp(Flow.AppOptions[from].Id, to);
+            else
+                Render();
         }
 
         void RenderBackup()

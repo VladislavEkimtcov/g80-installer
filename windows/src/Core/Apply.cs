@@ -123,6 +123,24 @@ namespace G80Apps
             return o;
         }
 
+        // feature: card.app_order
+        /// <summary>The preferred launcher tile order to g80apps/.order.json (copy-first). Returns (path, sha256) to verify.
+        /// Nothing is written for an empty order (reference: write_app_order).</summary>
+        public static List<Pair<string, string>> WriteAppOrder(string root, List<string> order)
+        {
+            List<Pair<string, string>> o = new List<Pair<string, string>>();
+            List<object> ids = new List<object>();
+            foreach (string id in order) if (!string.IsNullOrEmpty(id)) ids.Add(id);
+            if (ids.Count == 0) return o;
+            Dictionary<string, object> doc = new Dictionary<string, object>();
+            doc["order"] = ids;
+            byte[] data = FS.Utf8.GetBytes(Json.DumpsPython(doc) + "\n");
+            string dst = FS.Join(root, "g80apps", Recognize.OrderFile);
+            FS.WritePlain(dst, data);
+            o.Add(new Pair<string, string>(dst, Hash.Sha256Hex(data)));
+            return o;
+        }
+
         public static List<Pair<string, string>> ExpectedCoreTargets(Dictionary<string, object> coreMeta, string arm)
         {
             Dictionary<string, object> files = Json.Obj(coreMeta, "files") ?? new Dictionary<string, object>();
@@ -268,6 +286,7 @@ namespace G80Apps
                     foreach (Pair<string, string> k in keptRaw)
                         extraVerified.AddRange(CopyDirPlainWithHashes(k.Second, FS.Join(mount, "g80apps", k.First)));
                     extraVerified.AddRange(WriteInstalledRecords(mount, appPkgs));
+                    if (plan.AppOrder != null) extraVerified.AddRange(WriteAppOrder(mount, plan.AppOrder));
                     if (wantBlock)
                     {
                         extraVerified.AddRange(Factory.Block(mount));

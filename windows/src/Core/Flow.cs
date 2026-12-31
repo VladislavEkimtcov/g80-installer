@@ -67,6 +67,8 @@ namespace G80Apps
         /// <summary>null: the card has no factory update, so there is nothing to choose</summary>
         public bool? BlockFactory;
         public string BlockFactoryNote = "";
+        /// <summary>the user dragged the apps into an order (card.app_order): Reset A-Z is offered</summary>
+        public bool CustomOrder;
     }
 
     public static class FlowText
@@ -139,6 +141,10 @@ namespace G80Apps
         public Dictionary<string, object> CoreEntry { get; private set; }
         public List<AppOption> AppOptions { get; private set; }
         public HashSet<string> SelectedAppIds { get; private set; }
+        /// <summary>the launcher tile order is one the user chose (dragged or on the card): written with the install (card.app_order)</summary>
+        public bool CustomAppOrder { get; private set; }
+        bool orderExplicit;
+        List<string> draftOrderIds;
         public Plan Plan { get; private set; }
         Dictionary<string, string> pkgLocalDirs = new Dictionary<string, string>();
 
@@ -297,7 +303,7 @@ namespace G80Apps
             bool same = now.Kind == was.Kind && now.Medium == was.Medium && now.CardState == was.CardState &&
                         now.Action == was.Action && string.Join(",", Py.Sorted(now.Apps)) == string.Join(",", Py.Sorted(was.Apps)) &&
                         now.CardSwVersion == was.CardSwVersion && now.FactoryUpdate == was.FactoryUpdate;
-            Plan again = Planner.Make(now, job.Plan.Packages, job.Core, job.Plan.Action, SelectedDrive != null ? SelectedDrive.KindHint : null);
+            Plan again = Planner.Make(now, job.Plan.Packages, job.Core, job.Plan.Action, SelectedDrive != null ? SelectedDrive.KindHint : null, job.Plan.AppOrder);
             if (!same || again.Blockers.Count > 0 || again.ArmAction != job.Plan.ArmAction)
             {
                 Log("card_changed mount=" + was.Mount + " same=" + same + " blockers=" + string.Join("; ", again.Blockers) +
@@ -353,6 +359,9 @@ namespace G80Apps
                 CardInfo = null;
                 AppOptions = new List<AppOption>();
                 SelectedAppIds = new HashSet<string>();
+                CustomAppOrder = false;
+                draftOrderIds = null;
+                orderExplicit = false;
                 Plan = null;
                 ApplyReport = null;
                 DoneMessage = "";
@@ -557,8 +566,36 @@ namespace G80Apps
             return c;
         }
 
-        // feature: card.app_list
-        List<AppOption> BuildAppOptions(CardInfo info, Dictionary<string, object> core, List<Dictionary<string, object>> all, string driveKindHint)
+        // feature: card.app_list, card.app_order
+        /// <summary>Order (id, name) pairs: the ids in order_ids first (stale and repeated ids ignored), the rest A-Z by
+        /// name, case-insensitive, then by name and id (reference: flow.sort_app_order, spec/cases/app_order.json).</summary>
+        public static List<string> SortAppOrder(List<Pair<string, string>> items, IList<string> orderIds)
+        {
+            Dictionary<string, int> rank = new Dictionary<string, int>();
+            if (orderIds != null)
+                foreach (string aid in orderIds)
+                    if (!rank.ContainsKey(aid)) rank[aid] = rank.Count;
+            int fallback = rank.Count;
+            List<Pair<string, string>> sorted = new List<Pair<string, string>>(items);
+            sorted.Sort(delegate (Pair<string, string> x, Pair<string, string> y)
+            {
+                int rx, ry;
+                int kx = rank.TryGetValue(x.First, out rx) ? rx : fallback;
+                int ky = rank.TryGetValue(y.First, out ry) ? ry : fallback;
+                if (kx != ky) return kx.CompareTo(ky);
+                int c = Py.CodePointCompare(x.Second.ToLowerInvariant(), y.Second.ToLowerInvariant());
+                if (c != 0) return c;
+                c = Py.CodePointCompare(x.Second, y.Second);
+                if (c != 0) return c;
+                return Py.CodePointCompare(x.First, y.First);
+            });
+            List<string> o = new List<string>();
+            foreach (Pair<string, string> p in sorted) o.Add(p.First);
+            return o;
+        }
+
+        // feature: card.app_list, card.app_order
+        List<AppOption> BuildAppOptions(CardInfo info, Dictionary<string, object> core, List<Dictionary<string, object>> all, string driveKindHint, IList<string> orderIds)
         {
             string effective = Json.Str(core, "version");
             if (effective == null && info.CarReport != null && !string.IsNullOrEmpty(info.CarReport.LauncherVersion))
@@ -571,11 +608,7 @@ namespace G80Apps
                 byId[id].Add(p);
             }
             List<string> ids = new List<string>(byId.Keys);
-            ids.Sort(delegate (string a, string b)
-            {
-                int ka = a == "carplay" ? 0 : 1, kb = b == "carplay" ? 0 : 1;
-                return ka != kb ? ka.CompareTo(kb) : Py.CodePointCompare(a, b);
-            });
+            ids.Sort(Py.CodePointCompare);
             List<AppOption> o = new List<AppOption>();
             Semver effV = Semver.Try(effective);
             foreach (string pid in ids)
@@ -629,7 +662,20 @@ namespace G80Apps
                 a.SourceName = appSources.TryGetValue(pid, out sn) ? sn : null;
                 o.Add(a);
             }
-            return o;
+            // the launcher tile order: the card's or the user's; with none, alphabetical by name (0.9.0)
+            List<string> ordered = SortAppOrder(Pairs(o), orderIds ?? new List<string>());
+            Dictionary<string, AppOption> byOpt = new Dictionary<string, AppOption>();
+            foreach (AppOption x in o) byOpt[x.Id] = x;
+            List<AppOption> outList = new List<AppOption>();
+            foreach (string pid in ordered) outList.Add(byOpt[pid]);
+            return outList;
+        }
+
+        static List<Pair<string, string>> Pairs(List<AppOption> o)
+        {
+            List<Pair<string, string>> l = new List<Pair<string, string>>();
+            foreach (AppOption x in o) l.Add(new Pair<string, string>(x.Id, x.Name));
+            return l;
         }
 
         static bool RefusingProblem(string p)
@@ -674,7 +720,25 @@ namespace G80Apps
                 EnterError(T("err_title"), MapError(e, ""), FlowState.Insert, d, info);
                 return;
             }
-            List<AppOption> options = BuildAppOptions(info, cat.Core, cat.Apps, d.KindHint);
+            List<string> orderIds;
+            bool hasCustom, wasDraft;
+            lock (gate)
+            {
+                // a draft kept across a trip to Sources (BackFromSources) wins over the card's own order
+                wasDraft = draftOrderIds != null;
+                if (draftOrderIds != null)
+                {
+                    orderIds = draftOrderIds;
+                    hasCustom = draftOrderIds.Count > 0;
+                }
+                else
+                {
+                    orderIds = info.AppOrder;
+                    hasCustom = info.AppOrder.Count > 0;
+                }
+                draftOrderIds = null;
+            }
+            List<AppOption> options = BuildAppOptions(info, cat.Core, cat.Apps, d.KindHint, orderIds);
             lock (gate)
             {
                 SelectedDrive = d;
@@ -684,6 +748,8 @@ namespace G80Apps
                 HashSet<string> sel = new HashSet<string>();
                 foreach (AppOption o in options) if (o.SelectedByDefault) sel.Add(o.Id);
                 SelectedAppIds = sel;
+                CustomAppOrder = hasCustom;
+                orderExplicit = wasDraft;
                 LoadingCard = false;
                 BackupDone = false;
                 BackupPath = null;
@@ -702,9 +768,61 @@ namespace G80Apps
                 return;
             }
             List<Dictionary<string, object>> sel = new List<Dictionary<string, object>>();
-            foreach (AppOption o in AppOptions) if (SelectedAppIds.Contains(o.Id)) sel.Add(o.Entry);
-            Plan = Planner.Make(CardInfo, sel, CoreEntry, "install", SelectedDrive != null ? SelectedDrive.KindHint : null);
+            List<string> order = new List<string>();
+            foreach (AppOption o in AppOptions) if (SelectedAppIds.Contains(o.Id)) { sel.Add(o.Entry); order.Add(o.Id); }
+            Plan = Planner.Make(CardInfo, sel, CoreEntry, "install", SelectedDrive != null ? SelectedDrive.KindHint : null, CustomAppOrder ? order : null);
             Plan.BlockFactory = BlockChoice(CardInfo);
+        }
+
+        // feature: card.app_order
+        /// <summary>Move app_id to to_index in the launcher display order (clamped). False when nothing moved.</summary>
+        public bool MoveApp(string appId, int toIndex)
+        {
+            bool moved = false;
+            lock (gate)
+            {
+                int idx = AppOptions.FindIndex(delegate (AppOption o) { return o.Id == appId; });
+                if (idx >= 0)
+                {
+                    int target = Math.Max(0, Math.Min(AppOptions.Count - 1, toIndex));
+                    if (target != idx)
+                    {
+                        AppOption item = AppOptions[idx];
+                        AppOptions.RemoveAt(idx);
+                        AppOptions.Insert(target, item);
+                        CustomAppOrder = true;
+                        orderExplicit = true;
+                        RecomputePlan();
+                        moved = true;
+                    }
+                }
+            }
+            if (moved) Emit("state_changed", "state", "card");
+            return moved;
+        }
+
+        // feature: card.app_order
+        /// <summary>Clear the custom order and sort the apps A-Z. True when the list or the order changed.</summary>
+        public bool ResetAppOrder()
+        {
+            bool changed;
+            lock (gate)
+            {
+                List<string> ordered = SortAppOrder(Pairs(AppOptions), new List<string>());
+                Dictionary<string, AppOption> byOpt = new Dictionary<string, AppOption>();
+                foreach (AppOption o in AppOptions) byOpt[o.Id] = o;
+                List<AppOption> sorted = new List<AppOption>();
+                foreach (string pid in ordered) sorted.Add(byOpt[pid]);
+                changed = CustomAppOrder;
+                for (int i = 0; i < sorted.Count && !changed; i++)
+                    if (sorted[i].Id != AppOptions[i].Id) changed = true;
+                AppOptions = sorted;
+                CustomAppOrder = false;
+                orderExplicit = true;
+                RecomputePlan();
+            }
+            if (changed) Emit("state_changed", "state", "card");
+            return changed;
         }
 
         public void ToggleApp(string id, bool selected)
@@ -737,6 +855,13 @@ namespace G80Apps
                 RecomputePlan();
             }
             Emit("state_changed", "state", "card");
+        }
+
+        List<string> AppIds()
+        {
+            List<string> ids = new List<string>();
+            foreach (AppOption o in AppOptions) ids.Add(o.Id);
+            return ids;
         }
 
         // feature: card.summary
@@ -779,6 +904,7 @@ namespace G80Apps
                 string w = SoftwareWarningText();
                 if (w != null) s.Notes.Add(w);
                 s.BlockFactory = BlockChoice(info);
+                s.CustomOrder = CustomAppOrder;
                 s.BlockFactoryNote = T(BlockFactoryUpdate ? "card_block_factory_on" : "card_block_factory_off");
                 s.SpaceLine = T("card_space_line", "need", FlowText.FormatBytes(Plan != null ? Plan.RequiredBytes : 0), "free", FlowText.FormatBytes(info.FreeBytes));
                 if (AppOptions.Count == 0)
@@ -909,7 +1035,8 @@ namespace G80Apps
             {
                 if (State == FlowState.Card && CardInfo != null && CoreEntry != null)
                 {
-                    Plan p = Planner.Make(CardInfo, new List<Dictionary<string, object>>(), CoreEntry, "restore");
+                    // Remove Apps keeps the card's own tile order (card.app_order)
+                    Plan p = Planner.Make(CardInfo, new List<Dictionary<string, object>>(), CoreEntry, "restore", null, CardInfo.AppOrder);
                     p.BlockFactory = BlockChoice(CardInfo);
                     if (p.Blockers.Count > 0)
                     {
@@ -1392,7 +1519,13 @@ namespace G80Apps
             }
             if (target == FlowState.Card && drive != null && dirty)
             {
-                lock (gate) LoadingCard = true;
+                lock (gate)
+                {
+                    // the order on screen goes into the reload (reference: _draft_order_ids)
+                    if (orderExplicit) draftOrderIds = CustomAppOrder ? AppIds() : new List<string>();
+                    else draftOrderIds = null;
+                    LoadingCard = true;
+                }
                 Run(background, delegate { InspectAndLoadCard(drive); });
             }
             else

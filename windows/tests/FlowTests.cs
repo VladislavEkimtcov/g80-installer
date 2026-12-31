@@ -55,6 +55,56 @@ namespace G80Apps.Tests
             FS.WriteText(st, FS.ReadTextReplacing(st).Replace("state armed", "state disarmed"));
         }
 
+        // feature: card.app_order
+        /// <summary>The reference's test_app_order_default_alpha_drag_persist_remove_reset, on the test source's two apps.</summary>
+        static void AppOrder(T t, TestEnv env, string mapCard)
+        {
+            t.Section("flow: card.app_order (default A-Z, drag, saved, kept by Remove Apps, Reset A-Z)");
+            Rig r = Make(env, "order", "GENESIS_SD", mapCard, null);
+            Flow flow = r.Flow;
+            string orderFile = FS.Join(r.Card, "g80apps", ".order.json");
+            flow.NextFromWelcome(true, false);
+            t.Eq(Ids(flow.AppOptions), new List<string> { "carplay", "q20" }, "no preference: A-Z by name");
+            t.False(flow.CustomAppOrder, "no custom order yet");
+            t.True(flow.Plan.AppOrder == null, "the plan writes no order");
+            t.False(flow.GetCardSummary().CustomOrder, "no Reset A-Z offered");
+            flow.SetSelectedApps(new List<string> { "carplay", "q20" });
+            t.True(flow.StartInstall(false), "install without dragging");
+            t.Ok(flow.State == FlowState.Done, "done", flow.ErrorMessage);
+            t.False(FS.Exists(orderFile), "no .order.json without a drag");
+
+            flow.StartOver();
+            flow.NextFromWelcome(true, false);
+            t.True(flow.MoveApp("q20", 0), "drag q20 to the top");
+            t.False(flow.MoveApp("q20", 0), "dropping it where it is moves nothing");
+            t.Eq(Ids(flow.AppOptions), new List<string> { "q20", "carplay" }, "the list shows the new order");
+            t.True(flow.CustomAppOrder && flow.GetCardSummary().CustomOrder, "custom order, Reset A-Z offered");
+            t.Eq(flow.Plan.AppOrder, new List<string> { "q20", "carplay" }, "the plan carries it");
+            t.True(flow.StartInstall(false), "install with the order");
+            t.Ok(flow.State == FlowState.Done, "done again", flow.ErrorMessage);
+            t.Eq(FS.ReadTextReplacing(orderFile), "{\n  \"order\": [\n    \"q20\",\n    \"carplay\"\n  ]\n}\n", ".order.json written and verified");
+
+            flow.StartOver();
+            flow.NextFromWelcome(true, false);
+            t.True(flow.CustomAppOrder, "re-inspect loads the saved order");
+            t.Eq(Ids(flow.AppOptions), new List<string> { "q20", "carplay" }, "and shows it");
+
+            t.True(flow.StartRemove(false), "Remove Apps starts");
+            t.Ok(flow.State == FlowState.Done, "removed: done", flow.ErrorMessage);
+            t.Eq(FS.ReadTextReplacing(orderFile), "{\n  \"order\": [\n    \"q20\",\n    \"carplay\"\n  ]\n}\n", "Remove Apps keeps .order.json");
+
+            flow.StartOver();
+            flow.NextFromWelcome(true, false);
+            t.True(flow.CustomAppOrder, "custom order after the removal");
+            t.True(flow.ResetAppOrder(), "Reset A-Z changes the list");
+            t.False(flow.CustomAppOrder, "Reset A-Z clears the custom order");
+            t.Eq(Ids(flow.AppOptions), new List<string> { "carplay", "q20" }, "back to A-Z");
+            t.True(flow.Plan.AppOrder == null, "the plan has no order");
+            t.True(flow.StartInstall(false), "install after the reset");
+            t.Ok(flow.State == FlowState.Done, "done after the reset", flow.ErrorMessage);
+            t.False(FS.Exists(orderFile), "Reset A-Z: no .order.json after the next install");
+        }
+
         // feature: card.factory_block
         static void FactoryBlock(T t, TestEnv env, string mapCard)
         {
@@ -355,6 +405,7 @@ namespace G80Apps.Tests
             lock (events) t.True(events.Contains("progress") && events.Contains("state_changed"), "progress and state events reach the window");
 
             FactoryBlock(t, env, mapCard);
+            AppOrder(t, env, mapCard);
 
             t.Section("flow: eject after install checkbox");
             r = Make(env, "noeject", "GENESIS_SD", mapCard, null);

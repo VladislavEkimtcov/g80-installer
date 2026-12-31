@@ -44,13 +44,51 @@ namespace G80Apps
         public Dictionary<string, string> AppNames = new Dictionary<string, string>();
         /// <summary>the card's own factory update: none | open (the car can offer it) | blocked (Factory.cs)</summary>
         public string FactoryUpdate = "none";
+        /// <summary>preferred launcher tile order from g80apps/.order.json ([] = alphabetical; card.app_order)</summary>
+        public List<string> AppOrder = new List<string>();
     }
 
     // feature: card.recognize, car.report
     public static class Recognize
     {
         public const string InstalledRecord = ".package.json";
+        public const string OrderFile = ".order.json";
         static readonly string[] OemMarkers = { "IBOX.tar", "essentials", "Data", "HU" };
+
+        // feature: card.app_order
+        /// <summary>The preferred app id order from g80apps/.order.json, or [] when absent or invalid (reference: read_app_order).</summary>
+        public static List<string> ReadAppOrder(string root)
+        {
+            List<string> o = new List<string>();
+            string p = FS.Join(root, "g80apps", OrderFile);
+            if (!FS.IsFile(p)) return o;
+            try
+            {
+                if (FS.Size(p) > 64 * 1024) return o;
+                Dictionary<string, object> meta = Json.Parse(FS.ReadBytes(p)) as Dictionary<string, object>;
+                List<object> raw = meta == null ? null : Json.List(meta, "order");
+                if (raw == null) return o;
+                HashSet<string> seen = new HashSet<string>();
+                foreach (object item in raw)
+                {
+                    string id = item as string;
+                    if (id == null || !IsAppId(id) || seen.Contains(id)) continue;
+                    seen.Add(id);
+                    o.Add(id);
+                }
+            }
+            catch (Exception) { return new List<string>(); }
+            return o;
+        }
+
+        /// <summary>^[a-z0-9_-]{1,32}$</summary>
+        static bool IsAppId(string id)
+        {
+            if (id.Length < 1 || id.Length > 32) return false;
+            foreach (char c in id)
+                if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-')) return false;
+            return true;
+        }
 
         static Dictionary<string, object> ReadJsonObject(string p)
         {
@@ -273,6 +311,7 @@ namespace G80Apps
             info.G80cpOff = st.G80cpOff;
             info.ArmedShellVersion = parsed.ArmedShell;
             info.ArmedLauncherVersion = parsed.ArmedLauncher;
+            info.AppOrder = ReadAppOrder(mount);
             info.CarReport = NewestCarReport(mount);
             info.FreeBytes = usage[1];
             info.TotalBytes = usage[0];

@@ -17,6 +17,8 @@ namespace G80Apps
         public long RequiredBytes;
         /// <summary>block the card's own factory update afterwards; null: leave it as it was (Factory.cs)</summary>
         public bool? BlockFactory;
+        /// <summary>the launcher tile order to write to g80apps/.order.json; null: none (card.app_order)</summary>
+        public List<string> AppOrder;
     }
 
     // feature: plan.version_gate, plan.space
@@ -63,14 +65,21 @@ namespace G80Apps
 
         public static Plan Make(CardInfo info, List<Dictionary<string, object>> selected, Dictionary<string, object> core, string action)
         {
-            return Make(info, selected, core, action, null);
+            return Make(info, selected, core, action, null, null);
         }
 
         public static Plan Make(CardInfo info, List<Dictionary<string, object>> selected, Dictionary<string, object> core, string action, string driveKindHint)
         {
+            return Make(info, selected, core, action, driveKindHint, null);
+        }
+
+        // feature: card.app_order
+        public static Plan Make(CardInfo info, List<Dictionary<string, object>> selected, Dictionary<string, object> core, string action, string driveKindHint, List<string> appOrder)
+        {
             Plan p = new Plan();
             p.Action = action;
             p.Core = core;
+            p.AppOrder = appOrder != null && appOrder.Count > 0 ? new List<string>(appOrder) : null;
             if (info.Kind == "magic") Add(p.Blockers, "This is a magic card (AppUpgrade.oem / g80mod/oem_stock). Refused: one card, one job.");
             foreach (string pr in info.Problems)
                 if (pr.Contains("root AppUpgrade is our installer without an armed STATE") || pr.Contains("multiple .ver files")) Add(p.Blockers, pr);

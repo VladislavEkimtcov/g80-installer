@@ -79,7 +79,7 @@ namespace G80Apps.Tests
                 new[] { "update.json", "version_from_location" }, new[] { "update.json", "is_newer" },
                 new[] { "update_offer.json", "cases" }, new[] { "source_key.json", "cases" },
                 new[] { "package_owners.json", "cases" }, new[] { "card_kind.json", "cases" },
-                new[] { "factory_block.json", "cases" },
+                new[] { "factory_block.json", "cases" }, new[] { "app_order.json", "cases" },
             };
             foreach (string[] fk in lists)
             {
@@ -236,6 +236,39 @@ namespace G80Apps.Tests
                 t.Eq(FS.Utf8.GetString(Factory.BlockedManifest(d)), (string)c["expect"], "blocked manifest: " + c["name"]);
                 t.Eq(Factory.IsBlockedManifest(d), (bool)c["blocked_before"], "is it blocked: " + c["name"]);
             }
+
+            // feature: card.app_order
+            t.Section("card.app_order: spec/cases/app_order.json (sort_app_order)");
+            foreach (Dictionary<string, object> c in TestUtil.Cases(TestUtil.LoadJson(FS.Join(env.Spec, "cases", "app_order.json")), "cases"))
+            {
+                List<Pair<string, string>> items = new List<Pair<string, string>>();
+                foreach (object pair in Json.List(c, "items"))
+                {
+                    List<object> pl = (List<object>)pair;
+                    items.Add(new Pair<string, string>((string)pl[0], (string)pl[1]));
+                }
+                List<string> order = new List<string>();
+                foreach (object id in Json.List(c, "order")) order.Add((string)id);
+                List<string> want = new List<string>();
+                foreach (object id in Json.List(c, "expect")) want.Add((string)id);
+                t.Eq(Flow.SortAppOrder(items, order), want, "sort: " + c["name"]);
+            }
+
+            t.Section("card.app_order: g80apps/.order.json on the card (write, read back, invalid)");
+            string orderRoot = env.Scratch("app_order_card");
+            FS.Mkdirs(FS.Join(orderRoot, "g80apps"));
+            t.Eq(Recognize.ReadAppOrder(orderRoot).Count, 0, "no file: no order");
+            List<Pair<string, string>> wrote = Applier.WriteAppOrder(orderRoot, new List<string> { "q20", "", "carplay" });
+            string orderFile = FS.Join(orderRoot, "g80apps", ".order.json");
+            t.Eq(FS.ReadTextReplacing(orderFile), "{\n  \"order\": [\n    \"q20\",\n    \"carplay\"\n  ]\n}\n", "the file is what json.dumps(indent=2) writes");
+            t.Eq(wrote.Count, 1, "one file to verify");
+            t.Eq(wrote[0].Second, Hash.Sha256File(orderFile), "its hash is verified");
+            t.Eq(Applier.WriteAppOrder(orderRoot, new List<string>()).Count, 0, "an empty order writes nothing");
+            t.Eq(string.Join(",", Recognize.ReadAppOrder(orderRoot).ToArray()), "q20,carplay", "read back");
+            FS.WriteText(orderFile, "{\"order\": [\"bb\", \"BAD!\", 123, \"aa\", \"bb\", \"../x\"]}");
+            t.Eq(string.Join(",", Recognize.ReadAppOrder(orderRoot).ToArray()), "bb,aa", "invalid and repeated ids are dropped");
+            FS.WriteText(orderFile, "{not json");
+            t.Eq(Recognize.ReadAppOrder(orderRoot).Count, 0, "a broken file is no order");
 
             int kindNo = 0;
             foreach (Dictionary<string, object> c in TestUtil.Cases(TestUtil.LoadJson(FS.Join(env.Spec, "cases", "card_kind.json")), "cases"))
