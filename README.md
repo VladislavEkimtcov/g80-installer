@@ -5,6 +5,10 @@ Desktop installer for macOS and Windows that prepares a Genesis G80 (2017–2020
 Also works on a 2016 Hyundai Genesis 3.8 Ultimate AWD (US, 9.2" screen, software `DH16MY.USA.SOP.11.031`):
 [an owner reported](https://github.com/VladislavEkimtcov/g80-platform/issues/1#issuecomment-8223490413) a normal install with the Windows app 0.7.0, no changes needed.
 
+Works with the official **November 2026 navigation update**: its system files are the same as before, only the map and the navigation program are new ([details](https://github.com/VladislavEkimtcov/g80-platform#the-november-2026-update)). Put the official update on the card first, then the apps: the updater erases the card.
+
+**Card full?** [G80 Map Trimmer](https://github.com/VladislavEkimtcov/G80MapTrimmer) (Mac, Windows) keeps only the part of the map you drive in, so the rest of the SD card is free for apps and music. Trim first, then add the apps. The installer calls a freshly trimmed card "not a map card"; go on anyway, and check that CarPlay is ticked.
+
 ## Who uses what
 
 | | For | What it is |
