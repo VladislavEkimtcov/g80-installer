@@ -221,6 +221,7 @@ namespace G80Apps
             }
             if (progress != null) progress("prepare", 0, 1);
             string tmpDir = null;
+            bool wasBlocked = false;
             List<Pair<string, string>> keptRaw = new List<Pair<string, string>>();
             List<Pair<string, string>> extraVerified = new List<Pair<string, string>>();
             try
@@ -259,10 +260,19 @@ namespace G80Apps
                 if (progress != null) progress("install", 0, 1);
                 try
                 {
+                    // The block comes off first: our own offer is made from the card's own version (Factory.cs).
+                    wasBlocked = Factory.State(mount) == "blocked";
+                    bool wantBlock = plan.BlockFactory ?? wasBlocked;
+                    Factory.Unblock(mount);
                     Card.Install(mount, corePath, plan.ArmAction, updateDir, appPkgs, null, null);
                     foreach (Pair<string, string> k in keptRaw)
                         extraVerified.AddRange(CopyDirPlainWithHashes(k.Second, FS.Join(mount, "g80apps", k.First)));
                     extraVerified.AddRange(WriteInstalledRecords(mount, appPkgs));
+                    if (wantBlock)
+                    {
+                        extraVerified.AddRange(Factory.Block(mount));
+                        wasBlocked = false;      // done: nothing to put back below
+                    }
                 }
                 catch (CardException e)
                 {
@@ -290,7 +300,7 @@ namespace G80Apps
                 CardState st = Card.State(mount);
                 InstallerLog.Write("apply mount=" + mount + " action=" + plan.Action + " arm=" + (plan.ArmAction ?? "None") +
                                    " apps=" + (st.Apps.Count == 0 ? "none" : string.Join(",", st.Apps)) + " verified_files=" + v.First +
-                                   " verified_bytes=" + v.Second + " removed_dots=" + removed, configDir);
+                                   " verified_bytes=" + v.Second + " removed_dots=" + removed + " factory_update=" + Factory.State(mount), configDir);
                 ApplyReport r = new ApplyReport();
                 r.Mount = mount;
                 r.ArmAction = plan.ArmAction;
@@ -303,6 +313,11 @@ namespace G80Apps
             }
             catch (Exception e)
             {
+                if (wasBlocked)
+                {
+                    try { Factory.Block(mount); }      // a run that failed half way must not leave the factory update open
+                    catch (Exception again) { InstallerLog.Write("factory_block_failed mount=" + mount + " error=" + again.Message, configDir); }
+                }
                 InstallerLog.Write("apply_failed mount=" + mount + " action=" + plan.Action + " error=" + e.Message, configDir);
                 throw;
             }

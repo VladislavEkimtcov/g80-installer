@@ -15,6 +15,8 @@ namespace G80Apps
         public List<string> SummaryLines = new List<string>();
         public bool KeepExistingApps;
         public long RequiredBytes;
+        /// <summary>block the card's own factory update afterwards; null: leave it as it was (Factory.cs)</summary>
+        public bool? BlockFactory;
     }
 
     // feature: plan.version_gate, plan.space

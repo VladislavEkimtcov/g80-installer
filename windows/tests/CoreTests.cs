@@ -79,6 +79,7 @@ namespace G80Apps.Tests
                 new[] { "update.json", "version_from_location" }, new[] { "update.json", "is_newer" },
                 new[] { "update_offer.json", "cases" }, new[] { "source_key.json", "cases" },
                 new[] { "package_owners.json", "cases" }, new[] { "card_kind.json", "cases" },
+                new[] { "factory_block.json", "cases" },
             };
             foreach (string[] fk in lists)
             {
@@ -227,6 +228,13 @@ namespace G80Apps.Tests
                 foreach (KeyValuePair<string, object> kv in want)
                     if (!got.ContainsKey(kv.Key) || got[kv.Key] != Json.IntValue(kv.Value)) agree = false;
                 t.True(agree, "which source a package comes from: " + c["name"]);
+            }
+
+            foreach (Dictionary<string, object> c in TestUtil.Cases(TestUtil.LoadJson(FS.Join(env.Spec, "cases", "factory_block.json")), "cases"))
+            {
+                byte[] d = FS.Utf8.GetBytes((string)c["in"]);
+                t.Eq(FS.Utf8.GetString(Factory.BlockedManifest(d)), (string)c["expect"], "blocked manifest: " + c["name"]);
+                t.Eq(Factory.IsBlockedManifest(d), (bool)c["blocked_before"], "is it blocked: " + c["name"]);
             }
 
             int kindNo = 0;

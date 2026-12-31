@@ -64,6 +64,9 @@ namespace G80Apps
         public bool CanRemove;
         public List<string> Updates = new List<string>();
         public string PrimaryText = "";
+        /// <summary>null: the card has no factory update, so there is nothing to choose</summary>
+        public bool? BlockFactory;
+        public string BlockFactoryNote = "";
     }
 
     public static class FlowText
@@ -140,6 +143,7 @@ namespace G80Apps
         Dictionary<string, string> pkgLocalDirs = new Dictionary<string, string>();
 
         public bool EjectAfterInstall { get; private set; }
+        public bool BlockFactoryUpdate { get; private set; }
         public string PreparingAction { get; private set; }
         public double ProgressFraction { get; private set; }
         public string ProgressText { get; private set; }
@@ -187,6 +191,7 @@ namespace G80Apps
             AppOptions = new List<AppOption>();
             SelectedAppIds = new HashSet<string>();
             EjectAfterInstall = true;
+            BlockFactoryUpdate = true;
             PreparingAction = "install";
             ProgressText = "";
             DoneMessage = "";
@@ -291,7 +296,7 @@ namespace G80Apps
             CardInfo was = job.Info;
             bool same = now.Kind == was.Kind && now.Medium == was.Medium && now.CardState == was.CardState &&
                         now.Action == was.Action && string.Join(",", Py.Sorted(now.Apps)) == string.Join(",", Py.Sorted(was.Apps)) &&
-                        now.CardSwVersion == was.CardSwVersion;
+                        now.CardSwVersion == was.CardSwVersion && now.FactoryUpdate == was.FactoryUpdate;
             Plan again = Planner.Make(now, job.Plan.Packages, job.Core, job.Plan.Action, SelectedDrive != null ? SelectedDrive.KindHint : null);
             if (!same || again.Blockers.Count > 0 || again.ArmAction != job.Plan.ArmAction)
             {
@@ -699,6 +704,7 @@ namespace G80Apps
             List<Dictionary<string, object>> sel = new List<Dictionary<string, object>>();
             foreach (AppOption o in AppOptions) if (SelectedAppIds.Contains(o.Id)) sel.Add(o.Entry);
             Plan = Planner.Make(CardInfo, sel, CoreEntry, "install", SelectedDrive != null ? SelectedDrive.KindHint : null);
+            Plan.BlockFactory = BlockChoice(CardInfo);
         }
 
         public void ToggleApp(string id, bool selected)
@@ -772,6 +778,8 @@ namespace G80Apps
                 foreach (string n in failedSources) s.Notes.Add(T("card_source_failed", "name", n));
                 string w = SoftwareWarningText();
                 if (w != null) s.Notes.Add(w);
+                s.BlockFactory = BlockChoice(info);
+                s.BlockFactoryNote = T(BlockFactoryUpdate ? "card_block_factory_on" : "card_block_factory_off");
                 s.SpaceLine = T("card_space_line", "need", FlowText.FormatBytes(Plan != null ? Plan.RequiredBytes : 0), "free", FlowText.FormatBytes(info.FreeBytes));
                 if (AppOptions.Count == 0)
                 {
@@ -840,6 +848,22 @@ namespace G80Apps
             lock (gate) EjectAfterInstall = enabled;
         }
 
+        // feature: card.factory_block
+        bool? BlockChoice(CardInfo info)
+        {
+            return info.FactoryUpdate == "none" ? (bool?)null : BlockFactoryUpdate;
+        }
+
+        public void SetBlockFactoryUpdate(bool enabled)
+        {
+            lock (gate)
+            {
+                BlockFactoryUpdate = enabled;
+                RecomputePlan();
+            }
+            Emit("state_changed", "state", "card");
+        }
+
         void ResetForPrepare(string action)
         {
             PreparingAction = action;
@@ -886,6 +910,7 @@ namespace G80Apps
                 if (State == FlowState.Card && CardInfo != null && CoreEntry != null)
                 {
                     Plan p = Planner.Make(CardInfo, new List<Dictionary<string, object>>(), CoreEntry, "restore");
+                    p.BlockFactory = BlockChoice(CardInfo);
                     if (p.Blockers.Count > 0)
                     {
                         blocked = true;
@@ -1011,6 +1036,7 @@ namespace G80Apps
             // What the car will do with this card: an armed card brings up the update offer (also one armed by an
             // earlier run and not armed again now); any other card just carries apps.
             string msg = report.State.State == "armed" ? T("done_update_needed") : T("done_no_update");
+            if (p.BlockFactory == false) msg += "\n\n" + T("done_factory_open");
             lock (gate)
             {
                 ApplyReport = report;

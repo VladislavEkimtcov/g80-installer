@@ -45,6 +45,7 @@ class G80App:
         self._source_trust_var = tk.BooleanVar(value=False)
         self._app_vars: Dict[str, tk.BooleanVar] = {}
         self._eject_after_install_var = tk.BooleanVar(value=self.flow.eject_after_install)
+        self._block_factory_var = tk.BooleanVar(value=self.flow.block_factory_update)
         self._report_status_var = tk.StringVar()
 
         self._configure_window()
@@ -456,6 +457,24 @@ class G80App:
 
         for note in summary.get("notes", []):
             self._add_label(body, note, style="BodyBold.TLabel", pady=(0, 10))
+
+        # feature: card.factory_block
+        if summary.get("block_factory") is not None:
+            self._block_factory_var.set(bool(summary["block_factory"]))
+            ttk.Checkbutton(
+                body,
+                text=t("card_block_factory"),
+                variable=self._block_factory_var,
+                style="G80.TCheckbutton",
+                command=lambda: self.flow.set_block_factory_update(bool(self._block_factory_var.get())),
+            ).pack(anchor="w", pady=(4, 2))
+            self._add_label(
+                body,
+                summary["block_factory_note"],
+                style="Body.TLabel" if summary["block_factory"] else "BodyBold.TLabel",
+                pady=(0, 12),
+                padx=(20, 0),
+            )
 
         updates = summary.get("updates") or []
         if updates:

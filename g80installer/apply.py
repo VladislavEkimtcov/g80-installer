@@ -13,6 +13,7 @@ import zipfile
 from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from ._platform import g80card, get_config_dir
+from .factory import block, factory_update, unblock
 from .plan import Plan
 
 
@@ -271,6 +272,7 @@ def apply(
     tmp_dir: Optional[Path] = None
     extra_kept_dirs: List[Tuple[str, Path]] = []
     extra_verified: List[Tuple[Path, str]] = []
+    was_blocked = False
 
     try:
         # For "Remove from my car" (restore), preserve existing g80apps/<id> directories.
@@ -303,6 +305,10 @@ def apply(
             progress("install", 0, 1)
 
         try:
+            # The block comes off first: g80card makes our own offer from the card's own version (factory.py).
+            was_blocked = factory_update(root) == "blocked"
+            want_block = was_blocked if plan.block_factory is None else plan.block_factory
+            unblock(root)
             g80card.install_card(
                 root,
                 core_pkg=core_path,
@@ -318,6 +324,9 @@ def apply(
             extra_verified.extend(write_installed_records(root, app_pkg_paths))
             if plan.app_order:
                 extra_verified.extend(write_app_order(root, plan.app_order))
+            if want_block:
+                extra_verified.extend(block(root))
+                was_blocked = False      # done: nothing to put back below
         except g80card.ReadBackError as exc:
             # a file that did not read back what was written: "verification failed: ..." (err_verify)
             raise ApplyError(str(exc)) from exc
@@ -345,7 +354,7 @@ def apply(
             f"apply mount={root} action={plan.action} arm={plan.arm_action} "
             f"apps={','.join(final_state['apps']) or 'none'} "
             f"verified_files={verified_files} verified_bytes={verified_bytes} "
-            f"removed_dots={removed_dots}",
+            f"removed_dots={removed_dots} factory_update={factory_update(root)}",
             config_dir=config_dir,
         )
 
@@ -359,6 +368,11 @@ def apply(
             state=final_state,
         )
     except Exception as exc:
+        if was_blocked:
+            try:
+                block(root)     # a run that failed half way must not leave the factory update open
+            except Exception as again:  # noqa: BLE001 - the first error is the one to show
+                _write_log(f"factory_block_failed mount={root} error={again}", config_dir=config_dir)
         _write_log(
             f"apply_failed mount={root} action={plan.action} error={exc}",
             config_dir=config_dir,

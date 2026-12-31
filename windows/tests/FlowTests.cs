@@ -41,6 +41,58 @@ namespace G80Apps.Tests
 
         static string T_(string key, params string[] a) { return Texts.T(key, a); }
 
+        /// <summary>What the car's installer does: checks the stash against STATE and puts it back.</summary>
+        static void CarDisarms(T t, string card)
+        {
+            string ins = FS.Join(card, "g80apps", ".installer"), st = FS.Join(ins, "STATE");
+            foreach (Pair<string, string> s in Card.ParseStateFile(st).Stash)
+            {
+                string from = FS.Join(ins, "stash", s.First);
+                t.Eq(Hash.Sha256File(from), s.Second, "the car accepts stash/" + s.First);
+                FS.WritePlain(FS.Join(card, s.First), FS.ReadBytes(from));
+                FS.Remove(from);
+            }
+            FS.WriteText(st, FS.ReadTextReplacing(st).Replace("state armed", "state disarmed"));
+        }
+
+        // feature: card.factory_block
+        static void FactoryBlock(T t, TestEnv env, string mapCard)
+        {
+            t.Section("flow: the factory update on the card is blocked");
+            Rig r = Make(env, "block", "GENESIS_SD", mapCard, null);
+            Flow flow = r.Flow;
+            string xml = FS.Join(r.Card, Factory.Xml);
+            string factoryXml = Hash.Sha256File(xml);
+            flow.NextFromWelcome(true, false);
+            t.True(flow.GetCardSummary().BlockFactory == true, "ticked by default");
+            t.Eq(flow.GetCardSummary().BlockFactoryNote, T_("card_block_factory_on"), "and says what it does");
+            for (int round = 1; round <= 2; round++)
+            {
+                t.True(flow.StartInstall(false), "install " + round);
+                t.Ok(flow.State == FlowState.Done, "done " + round, flow.ErrorMessage);
+                t.Eq(Recognize.ReadXmlVersion(xml), "DH.USA.SOP.10.032", "our own update is offered");
+                t.Eq(Factory.State(r.Card), "blocked", "the card's own one is not");
+                CarDisarms(t, r.Card);
+                t.Eq(Recognize.ReadXmlVersion(xml), "DH.USA.SOP.10.000", "still blocked after the car");
+                flow.StartOver();
+                flow.NextFromWelcome(true, false);
+                t.Eq(flow.CardInfo.CardSwVersion, "DH.USA.SOP.10.031", "the true version is shown");
+            }
+            flow.SetBlockFactoryUpdate(false);
+            t.Eq(flow.GetCardSummary().BlockFactoryNote, T_("card_block_factory_off"), "unticked: a warning");
+            t.True(flow.StartInstall(false), "install without the block");
+            t.True(flow.DoneMessage.Contains(T_("done_factory_open")), "the done screen warns");
+            CarDisarms(t, r.Card);
+            t.Eq(Hash.Sha256File(xml), factoryXml, "the card's own manifest is back byte for byte");
+            t.False(FS.Exists(FS.Join(r.Card, Factory.Backup)), "no copy left behind");
+            Factory.Block(r.Card);
+            FS.Remove(FS.Join(r.Card, Factory.Backup));
+            bool refused = false;
+            try { Factory.Unblock(r.Card); }
+            catch (CardException) { refused = true; }
+            t.True(refused, "a lost original is refused");
+        }
+
         public static void Run(T t, TestEnv env)
         {
             string mapCard = FS.Join(env.Spec, "vectors", "card", "map_first_arm", "before");
@@ -301,6 +353,8 @@ namespace G80Apps.Tests
             t.True(flow.WaitIdle(60000), "the worker finishes");
             t.Ok(flow.State == FlowState.Done, "done", flow.ErrorMessage);
             lock (events) t.True(events.Contains("progress") && events.Contains("state_changed"), "progress and state events reach the window");
+
+            FactoryBlock(t, env, mapCard);
 
             t.Section("flow: eject after install checkbox");
             r = Make(env, "noeject", "GENESIS_SD", mapCard, null);

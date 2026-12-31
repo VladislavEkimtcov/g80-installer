@@ -376,6 +376,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         for n in s.notes {
             label(n, MainWindowController.bodyBoldFont, bottom: 10)
         }
+        // feature: card.factory_block
+        if let on = s.blockFactory {
+            let box = ClosureButton(checkboxWithTitle: t("card_block_factory")) { [weak self] sender in
+                self?.flow.setBlockFactoryUpdate(sender.state == .on)
+            }
+            box.font = MainWindowController.bodyFont
+            box.state = on ? .on : .off
+            addSpacer(4, bodyStack)
+            bodyStack.addArrangedSubview(box)
+            label(s.blockFactoryNote, on ? MainWindowController.bodyFont : MainWindowController.bodyBoldFont,
+                  top: 2, bottom: 12, indent: 20)
+        }
         if !s.updates.isEmpty {
             label(t("card_updates_heading"), MainWindowController.headingFont, top: 4, bottom: 6)
             for line in s.updates {

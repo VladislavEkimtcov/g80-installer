@@ -288,6 +288,7 @@ class Flow:
 
         # Preparing & done state
         self.eject_after_install: bool = True
+        self.block_factory_update: bool = True
         self.preparing_action: str = "install"  # "install" | "restore"
         self.progress_fraction: float = 0.0
         self.progress_text: str = ""
@@ -390,8 +391,10 @@ class Flow:
         except Exception as exc:  # noqa: BLE001 - gone or unreadable is "not the same"
             self._log(f"card_recheck_failed mount={info.mount} error={exc}")
             return False
-        same = (now.kind, now.medium, now.card_state, now.action, sorted(now.apps), now.card_sw_version) == (
-            info.kind, info.medium, info.card_state, info.action, sorted(info.apps), info.card_sw_version)
+        same = (now.kind, now.medium, now.card_state, now.action, sorted(now.apps), now.card_sw_version,
+                now.factory_update) == (
+            info.kind, info.medium, info.card_state, info.action, sorted(info.apps), info.card_sw_version,
+            info.factory_update)
         again = make_plan(
             now,
             plan_to_run.packages,
@@ -777,6 +780,7 @@ class Flow:
             action="install",
             drive_kind_hint=self.selected_drive.kind_hint if self.selected_drive is not None else None,
             app_order=order,
+            block_factory=self._block_choice(self.card_info),
         )
 
     # feature: card.app_order
@@ -931,6 +935,11 @@ class Flow:
             "updates": updates,
             "primary_text": t("btn_update_card") if updates else t("btn_continue"),
             "custom_order": self.custom_app_order,
+            # None: the card has no factory update, so there is nothing to choose
+            "block_factory": self._block_choice(info),
+            "block_factory_note": t(
+                "card_block_factory_on" if self.block_factory_update else "card_block_factory_off"
+            ),
         }
 
     def available_updates(self) -> List[str]:
@@ -971,6 +980,16 @@ class Flow:
         with self._lock:
             self.eject_after_install = bool(enabled)
 
+    # feature: card.factory_block
+    def _block_choice(self, info: CardInfo) -> Optional[bool]:
+        return None if info.factory_update == "none" else self.block_factory_update
+
+    def set_block_factory_update(self, enabled: bool) -> None:
+        with self._lock:
+            self.block_factory_update = bool(enabled)
+            self._recompute_plan_locked()
+        self._emit("state_changed", state="card")
+
     def start_install(self, *, background: bool = True) -> bool:
         with self._lock:
             if self.state != "card" or self.card_info is None:
@@ -1010,6 +1029,7 @@ class Flow:
                 core_entry,
                 action="restore",
                 app_order=list(info.app_order) if info.app_order else None,
+                block_factory=self._block_choice(info),
             )
             if restore_plan.blockers:
                 self._enter_error(
@@ -1156,6 +1176,8 @@ class Flow:
             if report.state.get("state") == "armed"
             else t("done_no_update")
         )
+        if plan_to_run.block_factory is False:
+            done_msg += "\n\n" + t("done_factory_open")
         with self._lock:
             self.apply_report = report
             self.done_message = done_msg

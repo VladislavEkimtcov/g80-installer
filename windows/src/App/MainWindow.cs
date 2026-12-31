@@ -378,6 +378,16 @@ namespace G80Apps.App
             Label(s.CarLine, BodySize, false, 0, 4, 0, null);
             Label(s.OnCardLine, BodySize, false, 0, 12, 0, null);
             foreach (string n in s.Notes) Bold(n, 0, 10, null);
+            // feature: card.factory_block
+            if (s.BlockFactory != null)
+            {
+                CheckBox blockCb = BigCheck(T("card_block_factory"));
+                blockCb.IsChecked = s.BlockFactory;
+                blockCb.Margin = new Thickness(0, 4, 0, 2);
+                blockCb.Click += delegate { Flow.SetBlockFactoryUpdate(blockCb.IsChecked == true); };
+                body.Children.Add(blockCb);
+                Label(s.BlockFactoryNote, BodySize, s.BlockFactory == false, 0, 12, 28, null);
+            }
             if (s.Updates.Count > 0)
             {
                 Heading(T("card_updates_heading"), 4, 6);

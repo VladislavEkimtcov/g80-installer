@@ -1,0 +1,29 @@
+{
+  "generated": "tools/parity.py --export from g80installer.factory.blocked_manifest",
+  "cases": [
+    {
+      "name": "factory, CRLF",
+      "in": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<dhavn>\r\n\t<build-date>2023-07-12</build-date>\r\n\t<version>DH.USA.SOP.10.031</version>\r\n\t<versionCountry>DH.USA.SOP.10.031</versionCountry>\r\n\t<firmware version=\"1.02\" src=\"/HU/x.bin\">hdradio</firmware>\r\n</dhavn>\r\n",
+      "blocked_before": false,
+      "expect": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<dhavn>\r\n\t<build-date>2000-01-01</build-date>\r\n\t<version>DH.USA.SOP.10.000</version>\r\n\t<versionCountry>DH.USA.SOP.10.000</versionCountry>\r\n\t<firmware version=\"1.02\" src=\"/HU/x.bin\">hdradio</firmware>\r\n</dhavn>\r\n"
+    },
+    {
+      "name": "LF, no versionCountry",
+      "in": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<dhavn>\n\t<build-date>2023-07-12</build-date>\n\t<version>DH.USA.SOP.10.031</version>\n\t<firmware version=\"1.02\" src=\"/HU/x.bin\">hdradio</firmware>\n</dhavn>\n",
+      "blocked_before": false,
+      "expect": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<dhavn>\n\t<build-date>2000-01-01</build-date>\n\t<version>DH.USA.SOP.10.000</version>\n\t<firmware version=\"1.02\" src=\"/HU/x.bin\">hdradio</firmware>\n</dhavn>\n"
+    },
+    {
+      "name": "another car, short number",
+      "in": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<dhavn>\r\n\t<build-date>2021-01-02</build-date>\r\n\t<version>DH.KOR.SOP.9.7</version>\r\n\t<versionCountry>DH.KOR.SOP.9.7</versionCountry>\r\n\t<firmware version=\"1.02\" src=\"/HU/x.bin\">hdradio</firmware>\r\n</dhavn>\r\n",
+      "blocked_before": false,
+      "expect": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<dhavn>\r\n\t<build-date>2000-01-01</build-date>\r\n\t<version>DH.KOR.SOP.9.0</version>\r\n\t<versionCountry>DH.KOR.SOP.9.0</versionCountry>\r\n\t<firmware version=\"1.02\" src=\"/HU/x.bin\">hdradio</firmware>\r\n</dhavn>\r\n"
+    },
+    {
+      "name": "already blocked",
+      "in": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<dhavn>\r\n\t<build-date>2000-01-01</build-date>\r\n\t<version>DH.USA.SOP.10.000</version>\r\n\t<versionCountry>DH.USA.SOP.10.000</versionCountry>\r\n\t<firmware version=\"1.02\" src=\"/HU/x.bin\">hdradio</firmware>\r\n</dhavn>\r\n",
+      "blocked_before": true,
+      "expect": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<dhavn>\r\n\t<build-date>2000-01-01</build-date>\r\n\t<version>DH.USA.SOP.10.000</version>\r\n\t<versionCountry>DH.USA.SOP.10.000</versionCountry>\r\n\t<firmware version=\"1.02\" src=\"/HU/x.bin\">hdradio</firmware>\r\n</dhavn>\r\n"
+    }
+  ]
+}

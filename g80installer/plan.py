@@ -31,6 +31,8 @@ class Plan:
     keep_existing_apps: bool = False
     required_bytes: int = 0
     app_order: Optional[List[str]] = None
+    # block the card's own factory update afterwards; None: leave it as it was (factory.py)
+    block_factory: Optional[bool] = None
 
 
 def _entry_write_bytes(entry: Dict[str, Any]) -> int:
@@ -65,6 +67,7 @@ def make_plan(
     action: str = "install",
     drive_kind_hint: Optional[str] = None,
     app_order: Optional[Sequence[str]] = None,
+    block_factory: Optional[bool] = None,
 ) -> Plan:
     """Build an install or restore plan from card inspection and selected entries."""
     if action not in ("install", "restore"):
@@ -291,4 +294,5 @@ def make_plan(
         keep_existing_apps=keep_existing_apps,
         required_bytes=required_bytes,
         app_order=list(app_order) if app_order else None,
+        block_factory=block_factory,
     )

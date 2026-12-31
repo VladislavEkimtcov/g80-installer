@@ -8,6 +8,7 @@ import shutil
 from typing import Dict, List, Optional, Tuple, Union
 
 from ._platform import g80card
+from .factory import factory_manifest, factory_update
 
 
 _OEM_MARKERS = ("IBOX.tar", "essentials", "Data", "HU")
@@ -59,6 +60,8 @@ class CardInfo:
     app_names: Dict[str, str] = field(default_factory=dict)
     # preferred launcher tile order from g80apps/.order.json ([] = alphabetical)
     app_order: List[str] = field(default_factory=list)
+    # the card's own factory update: "none" | "open" (the car can offer it) | "blocked" (factory.py)
+    factory_update: str = "none"
 
 
 INSTALLED_RECORD = ".package.json"
@@ -345,7 +348,8 @@ def inspect(mount: Union[str, Path]) -> CardInfo:
 
     medium = "sd" if kind == "map_card" else "usb"
 
-    own_xml = _own_upgrade_xml_path(root, card_st, stash_map)
+    fw = "none" if is_magic else factory_update(root)
+    own_xml = factory_manifest(root) if fw == "blocked" else _own_upgrade_xml_path(root, card_st, stash_map)
     card_sw_version = _read_xml_version(own_xml) if own_xml is not None else None
 
     car_report = _read_newest_car_report(root)
@@ -386,4 +390,5 @@ def inspect(mount: Union[str, Path]) -> CardInfo:
         app_versions={aid: read_installed_version(root / "g80apps" / aid) for aid in apps},
         app_names={aid: n for aid in apps for n in [read_app_name(root / "g80apps" / aid)] if n},
         app_order=read_app_order(root),
+        factory_update=fw,
     )

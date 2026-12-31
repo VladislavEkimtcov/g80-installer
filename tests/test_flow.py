@@ -449,6 +449,26 @@ class TestTextsAndFlow(unittest.TestCase):
         self.assertEqual(flow.state, "done")
         self.assertEqual(flow.eject_warning, t("done_eject_warning"))
 
+    def test_factory_update_is_blocked_unless_unticked(self):
+        from g80installer.factory import factory_update
+
+        card = self.drives_root / "BLOCK_SD"
+        make_synthetic_map_card(card)
+        flow = self._make_flow()
+        flow.next_from_welcome(background=False)
+        self.assertEqual(flow.card_summary()["block_factory"], True)
+        self.assertEqual(flow.card_summary()["block_factory_note"], t("card_block_factory_on"))
+        self.assertTrue(flow.start_install(background=False))
+        self.assertEqual(flow.done_message, t("done_update_needed"))
+        self.assertEqual(factory_update(card), "blocked")
+        flow.start_over()
+        flow.next_from_welcome(background=False)
+        flow.set_block_factory_update(False)
+        self.assertEqual(flow.card_summary()["block_factory_note"], t("card_block_factory_off"))
+        self.assertTrue(flow.start_install(background=False))
+        self.assertIn(t("done_factory_open"), flow.done_message)
+        self.assertEqual(factory_update(card), "open")
+
     def test_eject_after_install_can_be_unchecked_for_install_and_remove(self):
         make_synthetic_map_card(self.drives_root / "KEEP_SD")
         flow = self._make_flow()

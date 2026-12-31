@@ -12,6 +12,8 @@ struct Plan {
     let keepExistingApps: Bool
     let requiredBytes: Int64
     let appOrder: [String]?
+    /// block the card's own factory update afterwards; nil: leave it as it was (Factory.swift)
+    var blockFactory: Bool?
 }
 
 // feature: plan.version_gate, plan.space
@@ -44,7 +46,8 @@ enum Planner {
     }
 
     static func make(_ info: CardInfo, _ selected: [Meta], _ core: Meta?, action: String = "install",
-                     driveKindHint: String? = nil, appOrder: [String]? = nil) -> Plan {
+                     driveKindHint: String? = nil, appOrder: [String]? = nil,
+                     blockFactory: Bool? = nil) -> Plan {
         var warnings: [String] = []
         var blockers: [String] = []
         var summary: [String] = []
@@ -177,6 +180,6 @@ enum Planner {
         }
         return Plan(action: action, packages: toWrite, core: core, armAction: armAction, warnings: warnings,
                     blockers: blockers, summaryLines: summary, keepExistingApps: keep, requiredBytes: required,
-                    appOrder: (appOrder?.isEmpty == false) ? appOrder : nil)
+                    appOrder: (appOrder?.isEmpty == false) ? appOrder : nil, blockFactory: blockFactory)
     }
 }

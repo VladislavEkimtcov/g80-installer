@@ -7,6 +7,8 @@ Also works on a 2016 Hyundai Genesis 3.8 Ultimate AWD (US, 9.2" screen, software
 
 Works with the official **November 2026 navigation update**: its system files are the same as before, only the map and the navigation program are new ([details](https://github.com/VladislavEkimtcov/g80-platform#the-november-2026-update)). Put the official update on the card first, then the apps: the updater erases the card.
 
+**Keep the Genesis update off your car.** A map card also carries Genesis's own system update. The car offers it when it is the same as or newer than what the car has, and installing it could remove your apps. From 0.9.0 the installer blocks that update (ticked on the card screen; untick it if you do want the update). Maps are not affected, and it can be undone. Use 0.9.0 or later on a blocked card: with an older installer the car will not offer the Apps update.
+
 **Card full?** [G80 Map Trimmer](https://github.com/VladislavEkimtcov/G80MapTrimmer) (Mac, Windows) keeps only the part of the map you drive in, so the rest of the SD card is free for apps and music. Trim first, then add the apps. (Up to 0.8.1 the installer calls a freshly trimmed card "not a map card"; go on anyway, and check that CarPlay is ticked.)
 
 ## Who uses what

@@ -51,7 +51,8 @@ func coreTests(_ t: T, _ env: TestEnv) {
     for (file, key) in [("format_bytes.json", "cases"), ("semver.json", "valid"), ("semver.json", "compare"),
                         ("update.json", "version_from_location"), ("update.json", "is_newer"),
                         ("update_offer.json", "cases"), ("source_key.json", "cases"),
-                        ("package_owners.json", "cases"), ("app_order.json", "cases"), ("card_kind.json", "cases")] {
+                        ("package_owners.json", "cases"), ("app_order.json", "cases"), ("card_kind.json", "cases"),
+                        ("factory_block.json", "cases")] {
         let n = (loadJSON(FS.join(env.spec, "cases", file))[key] as? [Any])?.count ?? 0
         t.ok(n > 0, "spec/cases/\(file) has \(key) cases (\(n))")
     }
@@ -70,6 +71,11 @@ func coreTests(_ t: T, _ env: TestEnv) {
         }
         let got = try! Recognize.inspect(card), want = c["expect"] as! [String: String]
         t.eq([got.kind, got.medium], [want["kind"]!, want["medium"]!], "what this card is: \(c["name"]!)")
+    }
+    for c in loadJSON(FS.join(env.spec, "cases", "factory_block.json"))["cases"] as? [[String: Any]] ?? [] {
+        let d = Data((c["in"] as! String).utf8)
+        t.eq(try? Factory.blockedManifest(d), Data((c["expect"] as! String).utf8), "blocked manifest: \(c["name"]!)")
+        t.eq(Factory.isBlockedManifest(d), c["blocked_before"] as! Bool, "is it blocked: \(c["name"]!)")
     }
     for c in loadJSON(FS.join(env.spec, "cases", "format_bytes.json"))["cases"] as? [[String: Any]] ?? [] {
         let n = (c["in"] as! NSNumber).int64Value

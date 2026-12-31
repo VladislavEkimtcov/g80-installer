@@ -98,6 +98,13 @@ TEXTS: Dict[str, str] = {
     ),
     "card_no_apps_available": "No apps could be loaded from your sources.",
     "card_eject_after_install": "Eject after install",
+    "card_block_factory": "Block this card's Genesis software update (recommended)",
+    "card_block_factory_on": (
+        "Your maps work as usual. The car just won't offer the Genesis update on this card, which could remove your apps."
+    ),
+    "card_block_factory_off": (
+        "Warning: the car can offer the Genesis update on this card. Installing it could remove your apps."
+    ),
     "card_link_remove": "Remove Apps from my car",
     "card_link_backup": "Back up this card first",
     "card_remove_confirm_title": "Remove Apps from your car?",
@@ -120,6 +127,9 @@ TEXTS: Dict[str, str] = {
         "Start the car, wait 30 seconds, put the card in. Press OK on the update offer and follow the screen. No offer? Settings > General > SW Info/Update > Update."
     ),
     "done_no_update": "Put the card back in the car. Your apps are ready.",
+    "done_factory_open": (
+        "Warning: this card can also install the Genesis update. Once your apps work, do not press Update again."
+    ),
     "done_apps_line": "Apps on this card: {apps}",
     "done_removed_line": "Your card is ready to bring back the original Genesis screen.",
     "done_eject_warning": (

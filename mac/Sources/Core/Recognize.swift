@@ -36,6 +36,8 @@ struct CardInfo {
     var appNames: [String: String] = [:]
     /// preferred launcher tile order from g80apps/.order.json ([] = alphabetical)
     var appOrder: [String] = []
+    /// the card's own factory update: none | open (the car can offer it) | blocked (Factory.swift)
+    var factoryUpdate = "none"
 }
 
 // feature: card.recognize, car.report
@@ -225,7 +227,8 @@ enum Recognize {
             kind = "blank"
         }
         let medium = kind == "map_card" ? "sd" : "usb"
-        let own = ownUpgradeXmlPath(mount, st.state, parsed.stash)
+        let fw = isMagic ? "none" : try Factory.state(mount)
+        let own = fw == "blocked" ? FS.join(mount, Factory.backup) : ownUpgradeXmlPath(mount, st.state, parsed.stash)
         let sw = own.flatMap { readXmlVersion($0) }
         let usage = FS.diskUsage(mount)
         var problems: [String] = []
@@ -256,6 +259,6 @@ enum Recognize {
                         armedShellVersion: parsed.armedShell, armedLauncherVersion: parsed.armedLauncher,
                         carReport: newestCarReport(mount), freeBytes: usage.free, totalBytes: usage.total,
                         problems: problems, appVersions: versions, appNames: names,
-                        appOrder: appOrder(mount))
+                        appOrder: appOrder(mount), factoryUpdate: fw)
     }
 }

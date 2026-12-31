@@ -10,6 +10,7 @@ import zipfile
 from . import __version__
 from ._platform import g80card, get_config_dir
 from .apply import ApplyError, apply, get_log_path
+from .factory import block, unblock
 from .download import DownloadError, get as download_get
 from .drives import DriveError, eject, list_drives
 from .plan import Plan, make_plan
@@ -105,6 +106,11 @@ def _build_parsers():
     rem.add_argument("--yes", action="store_true", help="Proceed without interactive y/N prompt")
     subs["remove"] = rem
 
+    fac = sub.add_parser("factory-update", help="Block or allow the Genesis software update on a map card")
+    fac.add_argument("mount", help="Card mount path")
+    fac.add_argument("choice", choices=("block", "allow"), help="block: the car never offers it; allow: as it came")
+    subs["factory-update"] = fac
+
     rep = sub.add_parser(
         "report", help="Zip the installer log and card g80probe/ reports"
     )
@@ -176,6 +182,7 @@ def _cmd_inspect(mount: str) -> int:
     print(f"Mount: {info.mount}")
     print(f"Kind: {info.kind} (medium: {info.medium})")
     print(f"Card software version: {info.card_sw_version or 'unknown'}")
+    print(f"Factory update on the card: {info.factory_update}")
     print(f"Card state: {info.card_state} (action: {info.action})")
     print(f"Apps on card: {', '.join(info.apps) if info.apps else 'none'}")
     if info.app_order:
@@ -405,6 +412,22 @@ def _cmd_remove(args: argparse.Namespace, config_dir: Path) -> int:
     return 0
 
 
+# feature: card.factory_block
+def _cmd_factory_update(args: argparse.Namespace) -> int:
+    info = inspect(args.mount)
+    if info.factory_update == "none":
+        sys.stderr.write("g80installer: this card has no factory update to block\n")
+        return 1
+    written = block(args.mount) if args.choice == "block" else unblock(args.mount)
+    g80card.sync_volume(args.mount)
+    for path, sha in written:
+        if g80card.sha256_file(path) != sha:
+            raise ApplyError(f"verification failed for {path}")
+    now = inspect(args.mount)
+    print(f"Factory update on the card: {now.factory_update} (card software {now.card_sw_version or 'unknown'}).")
+    return 0
+
+
 def _cmd_report(args: argparse.Namespace, config_dir: Path) -> int:
     mount_path = Path(args.mount)
     if not mount_path.is_dir():
@@ -499,6 +522,8 @@ def main(
             return _cmd_install(args, cfg)
         if cmd == "remove":
             return _cmd_remove(args, cfg)
+        if cmd == "factory-update":
+            return _cmd_factory_update(args)
         if cmd == "report":
             return _cmd_report(args, cfg)
         if cmd == "gui":

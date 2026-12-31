@@ -218,6 +218,7 @@ enum Applier {
         var tmpDir: String?
         var keptRaw: [(String, String)] = []
         var extraVerified: [(String, String)] = []
+        var wasBlocked = false
         defer {
             if let t = tmpDir { try? FS.remove(t) }
         }
@@ -248,6 +249,10 @@ enum Applier {
             }
             progress?("install", 0, 1)
             do {
+                // The block comes off first: our own offer is made from the card's own version (Factory.swift).
+                wasBlocked = try Factory.state(mount) == "blocked"
+                let wantBlock = plan.blockFactory ?? wasBlocked
+                try Factory.unblock(mount)
                 try Card.install(mount, corePkg: corePath, arm: plan.armAction, updateDir: updateDir, appPkgs: appPkgs)
                 for (name, backup) in keptRaw {
                     extraVerified += try copyDirPlainWithHashes(backup, FS.join(mount, "g80apps", name))
@@ -255,6 +260,10 @@ enum Applier {
                 extraVerified += try writeInstalledRecords(mount, appPkgs)
                 if let order = plan.appOrder, !order.isEmpty {
                     extraVerified += try writeAppOrder(mount, order)
+                }
+                if wantBlock {
+                    extraVerified += try Factory.block(mount)
+                    wasBlocked = false      // done: nothing to put back below
                 }
             } catch let e as CardError {
                 throw ApplyError("g80card install failed: \(e)")
@@ -274,10 +283,17 @@ enum Applier {
                                                    extra: extraVerified, progress: progress)
             FS.syncVolume(mount)
             let st = try Card.state(mount)
-            InstallerLog.write("apply mount=\(mount) action=\(plan.action) arm=\(plan.armAction ?? "None") apps=\(st.apps.isEmpty ? "none" : st.apps.joined(separator: ",")) verified_files=\(files) verified_bytes=\(bytes) removed_dots=\(removed)", configDir: configDir)
+            InstallerLog.write("apply mount=\(mount) action=\(plan.action) arm=\(plan.armAction ?? "None") apps=\(st.apps.isEmpty ? "none" : st.apps.joined(separator: ",")) verified_files=\(files) verified_bytes=\(bytes) removed_dots=\(removed) factory_update=\(try Factory.state(mount))", configDir: configDir)
             return ApplyReport(mount: mount, armAction: plan.armAction, apps: st.apps, verifiedFiles: files,
                                verifiedBytes: bytes, removedDotFiles: removed, state: st)
         } catch {
+            if wasBlocked {
+                do {
+                    try Factory.block(mount)     // a run that failed half way must not leave the factory update open
+                } catch let again {
+                    InstallerLog.write("factory_block_failed mount=\(mount) error=\(again)", configDir: configDir)
+                }
+            }
             InstallerLog.write("apply_failed mount=\(mount) action=\(plan.action) error=\(error)", configDir: configDir)
             throw error
         }

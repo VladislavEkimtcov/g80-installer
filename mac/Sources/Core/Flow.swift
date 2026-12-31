@@ -105,6 +105,9 @@ struct CardSummary {
     var updates: [String] = []
     var primaryText = ""
     var customOrder = false
+    /// nil: the card has no factory update, so there is nothing to choose
+    var blockFactory: Bool?
+    var blockFactoryNote = ""
 }
 
 /// format_bytes: plain MB/GB/KB.
@@ -147,6 +150,7 @@ final class Flow {
     private var pkgLocalDirs: [String: String?] = [:]
 
     private(set) var ejectAfterInstall = true
+    private(set) var blockFactoryUpdate = true
     private(set) var preparingAction = "install"
     private(set) var progressFraction = 0.0
     private(set) var progressText = ""
@@ -546,7 +550,8 @@ final class Flow {
         }
         let sel = appOptions.filter { selectedAppIds.contains($0.id) }.map { $0.entry }
         let order = customAppOrder ? appOptions.filter { selectedAppIds.contains($0.id) }.map { $0.id } : nil
-        plan = Planner.make(info, sel, coreEntry, action: "install", driveKindHint: selectedDrive?.kindHint, appOrder: order)
+        plan = Planner.make(info, sel, coreEntry, action: "install", driveKindHint: selectedDrive?.kindHint, appOrder: order,
+                            blockFactory: blockChoice(info))
     }
 
     // feature: card.app_order
@@ -666,6 +671,8 @@ final class Flow {
             s.updates = updateLines(info, coreEntry, appOptions)
             s.primaryText = s.updates.isEmpty ? t("btn_continue") : t("btn_update_card")
             s.customOrder = customAppOrder
+            s.blockFactory = blockChoice(info)
+            s.blockFactoryNote = t(blockFactoryUpdate ? "card_block_factory_on" : "card_block_factory_off")
             return s
         }
     }
@@ -700,6 +707,19 @@ final class Flow {
         locked { ejectAfterInstall = enabled }
     }
 
+    // feature: card.factory_block
+    private func blockChoice(_ info: CardInfo) -> Bool? {
+        return info.factoryUpdate == "none" ? nil : blockFactoryUpdate
+    }
+
+    func setBlockFactoryUpdate(_ enabled: Bool) {
+        locked {
+            blockFactoryUpdate = enabled
+            recomputePlan()
+        }
+        emit("state_changed", ["state": "card"])
+    }
+
     @discardableResult
     func startInstall(background: Bool = true) -> Bool {
         let job: (Plan, CardInfo, Meta?, Bool)? = locked {
@@ -727,7 +747,8 @@ final class Flow {
         var blocked = false
         let job: (Plan, CardInfo, Meta?, Bool)? = locked {
             guard state == .card, let info = cardInfo, let core = coreEntry else { return nil }
-            let p = Planner.make(info, [], core, action: "restore", appOrder: info.appOrder.isEmpty ? nil : info.appOrder)
+            let p = Planner.make(info, [], core, action: "restore", appOrder: info.appOrder.isEmpty ? nil : info.appOrder,
+                                 blockFactory: blockChoice(info))
             if !p.blockers.isEmpty {
                 blocked = true
                 return nil
@@ -772,6 +793,7 @@ final class Flow {
         }
         let same = now.kind == info.kind && now.medium == info.medium && now.cardState == info.cardState
             && now.action == info.action && now.apps.sorted() == info.apps.sorted() && now.cardSwVersion == info.cardSwVersion
+            && now.factoryUpdate == info.factoryUpdate
         let again = Planner.make(now, p.packages, core, action: p.action, driveKindHint: selectedDrive?.kindHint)
         if !same || !again.blockers.isEmpty || again.armAction != p.armAction {
             log("card_changed mount=\(info.mount) same=\(same) blockers=\(again.blockers) arm=\(again.armAction ?? "None") planned_arm=\(p.armAction ?? "None")")
@@ -849,7 +871,8 @@ final class Flow {
         // feature: flow.done
         // What the car will do with this card: an armed card brings up the update offer (also one armed by an
         // earlier run and not armed again now); any other card just carries apps.
-        let msg = report.state.state == "armed" ? t("done_update_needed") : t("done_no_update")
+        var msg = report.state.state == "armed" ? t("done_update_needed") : t("done_no_update")
+        if p.blockFactory == false { msg += "\n\n" + t("done_factory_open") }
         locked {
             applyReport = report
             doneMessage = msg

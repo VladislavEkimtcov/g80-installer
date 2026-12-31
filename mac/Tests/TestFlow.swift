@@ -270,6 +270,46 @@ open(sys.argv[2] + '/index.json.minisig', 'w').write(g80card.sign_minisig(seed, 
     t.ok(flow.startInstall(background: false), "Install starts with eject re-enabled")
     t.eq(ejects.mounts, [card], "ejected once when checked again")
 
+    // feature: card.factory_block
+    t.section("flow: the factory update on the card is blocked")
+    (flow, ejects, card) = makeFlow(env, "block", drives: "GENESIS_SD", cardFrom: mapCard)
+    let xml = FS.join(card, Factory.xml), insDir = FS.join(card, "g80apps", ".installer")
+    let factoryXml = try! FS.readData(xml)
+    func carDisarms() {     // what the car's installer does: checks the stash against STATE, puts it back
+        for (n, h) in Card.parseStateFile(FS.join(insDir, "STATE")).stash {
+            let from = FS.join(insDir, "stash", n)
+            t.eq(try? Hash.sha256File(from), h, "the car accepts stash/\(n)")
+            try? FS.writePlain(FS.join(card, n), try! FS.readData(from))
+            try? FS.remove(from)
+        }
+        let p = FS.join(insDir, "STATE")
+        try? FS.writePlain(p, Data(try! FS.readTextReplacing(p).replacingOccurrences(of: "state armed", with: "state disarmed").utf8))
+    }
+    flow.nextFromWelcome(background: false)
+    t.eq(flow.cardSummary().blockFactory, true, "ticked by default")
+    t.eq(flow.cardSummary().blockFactoryNote, Texts.t("card_block_factory_on"), "and says what it does")
+    for round in 1...2 {
+        t.ok(flow.startInstall(background: false), "install \(round)")
+        t.eq(flow.state, .done, "done \(round) (\(flow.errorMessage))")
+        t.eq(Recognize.readXmlVersion(xml), "DH.USA.SOP.10.032", "our own update is offered")
+        t.eq(try? Factory.state(card), "blocked", "the card's own one is not")
+        carDisarms()
+        t.eq(Recognize.readXmlVersion(xml), "DH.USA.SOP.10.000", "still blocked after the car")
+        flow.startOver()
+        flow.nextFromWelcome(background: false)
+        t.eq(flow.cardInfo?.cardSwVersion, "DH.USA.SOP.10.031", "the true version is shown")
+    }
+    flow.setBlockFactoryUpdate(false)
+    t.eq(flow.cardSummary().blockFactoryNote, Texts.t("card_block_factory_off"), "unticked: a warning")
+    t.ok(flow.startInstall(background: false), "install without the block")
+    t.ok(flow.doneMessage.contains(Texts.t("done_factory_open")), "the done screen warns")
+    carDisarms()
+    t.eq(try? FS.readData(xml), factoryXml, "the card's own manifest is back byte for byte")
+    t.ok(!FS.exists(FS.join(card, Factory.backup)), "no copy left behind")
+    try! Factory.block(card)
+    try? FS.remove(FS.join(card, Factory.backup))
+    t.throwsError("a lost original is refused", contains: "is lost") { try Factory.unblock(card) }
+
     t.section("flow: sources (TOFU)")
     let cfgOnly = env.scratch("flow_sources")
     let sf = Flow(configDir: cfgOnly, listDrives: { [] }, eject: { _ in }, today: { "2026-12-17" })

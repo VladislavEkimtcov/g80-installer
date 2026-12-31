@@ -42,6 +42,8 @@ namespace G80Apps
         public Dictionary<string, string> AppVersions = new Dictionary<string, string>();
         /// <summary>app id -> the name in its app.json on the card (shown when no source lists the app)</summary>
         public Dictionary<string, string> AppNames = new Dictionary<string, string>();
+        /// <summary>the card's own factory update: none | open (the car can offer it) | blocked (Factory.cs)</summary>
+        public string FactoryUpdate = "none";
     }
 
     // feature: card.recognize, car.report
@@ -247,7 +249,8 @@ namespace G80Apps
             else info.Kind = "blank";
             info.Mount = mount;
             info.Medium = info.Kind == "map_card" ? "sd" : "usb";
-            string own = OwnUpgradeXmlPath(mount, st.State, parsed.Stash);
+            if (!isMagic) info.FactoryUpdate = Factory.State(mount);
+            string own = info.FactoryUpdate == "blocked" ? FS.Join(mount, Factory.Backup) : OwnUpgradeXmlPath(mount, st.State, parsed.Stash);
             info.CardSwVersion = own == null ? null : ReadXmlVersion(own);
             long[] usage = FS.DiskUsage(mount);
             if (isMagic) info.Problems.Add("magic card (AppUpgrade.oem / g80mod/oem_stock): refused");

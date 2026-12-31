@@ -343,6 +343,27 @@ def export(out, reuse_source=None):
         "generated": "tools/parity.py --export from g80installer.recognize.inspect",
         "cases": kind_cases}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
+    # the factory update block (card.factory_block): the manifest before and after
+    from g80installer.factory import blocked_manifest, is_blocked_manifest
+
+    def manifest(ver, date, eol="\r\n", country=True):
+        return eol.join(['<?xml version="1.0" encoding="utf-8"?>', "<dhavn>", "\t<build-date>%s</build-date>" % date,
+                         "\t<version>%s</version>" % ver]
+                        + (["\t<versionCountry>%s</versionCountry>" % ver] if country else [])
+                        + ['\t<firmware version="1.02" src="/HU/x.bin">hdradio</firmware>', "</dhavn>", ""])
+
+    blocks = []
+    for name, text in [("factory, CRLF", manifest("DH.USA.SOP.10.031", "2023-07-12")),
+                       ("LF, no versionCountry", manifest("DH.USA.SOP.10.031", "2023-07-12", "\n", False)),
+                       ("another car, short number", manifest("DH.KOR.SOP.9.7", "2021-01-02")),
+                       ("already blocked", manifest("DH.USA.SOP.10.000", "2000-01-01"))]:
+        raw = text.encode("utf-8")
+        blocks.append({"name": name, "in": text, "blocked_before": is_blocked_manifest(raw),
+                       "expect": blocked_manifest(raw).decode("utf-8")})
+    (out / "cases" / "factory_block.json").write_text(json.dumps({
+        "generated": "tools/parity.py --export from g80installer.factory.blocked_manifest",
+        "cases": blocks}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
     # a signed TEST source (core 1.5.0, carplay sd-only, q20 sd+usb) and its packages
     # Reused when present: the .g80pkg zips' bytes depend on the zlib a Python was built with, and the card
     # vectors depend only on what is inside them. --fresh-source rebuilds them.
