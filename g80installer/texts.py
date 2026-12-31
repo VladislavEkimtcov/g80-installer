@@ -78,6 +78,8 @@ TEXTS: Dict[str, str] = {
         "Your last update in the car did not finish. Continue to set the card up again."
     ),
     "card_apps_heading": "Choose the apps you want on this card:",
+    "card_apps_order_hint": "Drag rows to set the order on your car, or leave them A-Z.",
+    "btn_sort_az": "Reset A-Z",
     "card_app_row": "{name} (v{version}, {size})",
     "card_app_row_update": "{name} (v{old} → v{version}, {size}): update",
     "card_updates_heading": "Updates are ready for your car:",

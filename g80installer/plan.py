@@ -30,6 +30,7 @@ class Plan:
     summary_lines: List[str] = field(default_factory=list)
     keep_existing_apps: bool = False
     required_bytes: int = 0
+    app_order: Optional[List[str]] = None
 
 
 def _entry_write_bytes(entry: Dict[str, Any]) -> int:
@@ -63,6 +64,7 @@ def make_plan(
     *,
     action: str = "install",
     drive_kind_hint: Optional[str] = None,
+    app_order: Optional[Sequence[str]] = None,
 ) -> Plan:
     """Build an install or restore plan from card inspection and selected entries."""
     if action not in ("install", "restore"):
@@ -288,4 +290,5 @@ def make_plan(
         summary_lines=summary,
         keep_existing_apps=keep_existing_apps,
         required_bytes=required_bytes,
+        app_order=list(app_order) if app_order else None,
     )

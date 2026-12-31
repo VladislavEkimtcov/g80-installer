@@ -34,11 +34,34 @@ struct CardInfo {
     var appVersions: [String: String] = [:]
     /// app id -> the name in its app.json on the card (shown when no source lists the app)
     var appNames: [String: String] = [:]
+    /// preferred launcher tile order from g80apps/.order.json ([] = alphabetical)
+    var appOrder: [String] = []
 }
 
 // feature: card.recognize, car.report
 enum Recognize {
     static let installedRecord = ".package.json"
+    static let orderFile = ".order.json"
+
+    // feature: card.app_order
+    /// The preferred app id order from g80apps/.order.json, or [] when absent or invalid.
+    static func appOrder(_ root: String) -> [String] {
+        let p = FS.join(root, "g80apps", orderFile)
+        guard FS.isFile(p), FS.size(p) <= 64 * 1024, let d = try? FS.readData(p),
+              let m = (try? JSON.parse(d)) as? [String: Any], let raw = m["order"] as? [Any] else {
+            return []
+        }
+        var out: [String] = []
+        var seen = Set<String>()
+        for item in raw {
+            guard let s = item as? String, regexMatches("^[a-z0-9_-]{1,32}$", s), !seen.contains(s) else {
+                continue
+            }
+            seen.insert(s)
+            out.append(s)
+        }
+        return out
+    }
 
     /// The "name" in g80apps/<id>/app.json.
     static func appName(_ appDir: String) -> String? {
@@ -226,6 +249,7 @@ enum Recognize {
                         action: st.action, apps: st.apps, g80cpOff: st.g80cpOff,
                         armedShellVersion: parsed.armedShell, armedLauncherVersion: parsed.armedLauncher,
                         carReport: newestCarReport(mount), freeBytes: usage.free, totalBytes: usage.total,
-                        problems: problems, appVersions: versions, appNames: names)
+                        problems: problems, appVersions: versions, appNames: names,
+                        appOrder: appOrder(mount))
     }
 }

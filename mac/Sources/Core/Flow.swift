@@ -34,6 +34,26 @@ struct AppOption {
     }
 }
 
+// feature: card.app_order
+/// Order (app_id, name) pairs by explicit orderIds first, then alphabetically by name (case-insensitive).
+func sortAppOrder(_ items: [(String, String)], _ orderIds: [String] = []) -> [String] {
+    var rank: [String: Int] = [:]
+    for aid in orderIds where rank[aid] == nil {
+        rank[aid] = rank.count
+    }
+    let fallback = rank.count
+    return items.sorted { a, b in
+        let ra = rank[a.0] ?? fallback
+        let rb = rank[b.0] ?? fallback
+        if ra != rb { return ra < rb }
+        let la = a.1.lowercased()
+        let lb = b.1.lowercased()
+        if la != lb { return codePointLess(la, lb) }
+        if a.1 != b.1 { return codePointLess(a.1, b.1) }
+        return codePointLess(a.0, b.0)
+    }.map { $0.0 }
+}
+
 // feature: card.update_offer
 /// What has a newer version here than on this card or in the car (spec/cases/update_offer.json): update_lines.
 func updateLines(_ info: CardInfo, _ core: Meta?, _ options: [AppOption]) -> [String] {
@@ -84,6 +104,7 @@ struct CardSummary {
     var canRemove = false
     var updates: [String] = []
     var primaryText = ""
+    var customOrder = false
 }
 
 /// format_bytes: plain MB/GB/KB.
@@ -119,6 +140,9 @@ final class Flow {
     private(set) var coreEntry: Meta?
     private(set) var appOptions: [AppOption] = []
     private(set) var selectedAppIds = Set<String>()
+    private(set) var customAppOrder = false
+    private var draftOrderIds: [String]? = nil
+    private var orderExplicit = false
     private(set) var plan: Plan?
     private var pkgLocalDirs: [String: String?] = [:]
 
@@ -233,6 +257,9 @@ final class Flow {
             cardInfo = nil
             appOptions = []
             selectedAppIds = []
+            customAppOrder = false
+            draftOrderIds = nil
+            orderExplicit = false
             plan = nil
             applyReport = nil
             doneMessage = ""
@@ -401,17 +428,15 @@ final class Flow {
         return (core, apps)
     }
 
-    // feature: card.app_list
-    private func buildAppOptions(_ info: CardInfo, _ core: Meta?, _ all: [Meta], driveKindHint: String? = nil) -> [AppOption] {
+    // feature: card.app_list, card.app_order
+    private func buildAppOptions(_ info: CardInfo, _ core: Meta?, _ all: [Meta], driveKindHint: String? = nil,
+                                 orderIds: [String] = []) -> [AppOption] {
         let effective: String? = (core?["version"] as? String) ?? info.carReport?.launcherVersion.flatMap { $0.isEmpty ? nil : $0 }
         var byId: [String: [Meta]] = [:]
         for p in all {
             byId[p["id"] as! String, default: []].append(p)
         }
-        let ids = byId.keys.sorted { a, b in
-            let ka = a == "carplay" ? 0 : 1, kb = b == "carplay" ? 0 : 1
-            return ka != kb ? ka < kb : codePointLess(a, b)
-        }
+        let ids = byId.keys.sorted(by: codePointLess)
         var out: [AppOption] = []
         for pid in ids {
             let entries = byId[pid]!.sorted {
@@ -454,7 +479,10 @@ final class Flow {
                                  installedVersion: info.appVersions[pid],
                                  sourceName: appSources[pid]))
         }
-        return out
+        let ordered = sortAppOrder(out.map { ($0.id, $0.name) }, orderIds)
+        var byOpt: [String: AppOption] = [:]
+        for o in out { byOpt[o.id] = o }
+        return ordered.compactMap { byOpt[$0] }
     }
 
     private func inspectAndLoadCard(_ d: Drive) {
@@ -485,13 +513,22 @@ final class Flow {
             enterError(t("err_title"), mapError(error), back: .insert, drive: d, info: info)
             return
         }
-        let options = buildAppOptions(info, core, apps, driveKindHint: d.kindHint)
+        let draft: [String]? = locked {
+            let v = draftOrderIds
+            draftOrderIds = nil
+            return v
+        }
+        let orderIds = draft ?? info.appOrder
+        let hasCustom = !orderIds.isEmpty
+        let options = buildAppOptions(info, core, apps, driveKindHint: d.kindHint, orderIds: orderIds)
         locked {
             selectedDrive = d
             cardInfo = info
             coreEntry = core
             appOptions = options
             selectedAppIds = Set(options.filter { $0.selectedByDefault }.map { $0.id })
+            customAppOrder = hasCustom
+            orderExplicit = draft != nil
             loadingCard = false
             backupDone = false
             backupPath = nil
@@ -508,7 +545,49 @@ final class Flow {
             return
         }
         let sel = appOptions.filter { selectedAppIds.contains($0.id) }.map { $0.entry }
-        plan = Planner.make(info, sel, coreEntry, action: "install", driveKindHint: selectedDrive?.kindHint)
+        let order = customAppOrder ? appOptions.filter { selectedAppIds.contains($0.id) }.map { $0.id } : nil
+        plan = Planner.make(info, sel, coreEntry, action: "install", driveKindHint: selectedDrive?.kindHint, appOrder: order)
+    }
+
+    // feature: card.app_order
+    @discardableResult
+    func moveApp(_ id: String, to toIndex: Int) -> Bool {
+        let changed: Bool = locked {
+            guard let idx = appOptions.firstIndex(where: { $0.id == id }) else { return false }
+            let target = max(0, min(appOptions.count - 1, toIndex))
+            if target == idx { return false }
+            let item = appOptions.remove(at: idx)
+            appOptions.insert(item, at: target)
+            customAppOrder = true
+            orderExplicit = true
+            recomputePlan()
+            return true
+        }
+        if changed {
+            emit("state_changed", ["state": "card"])
+        }
+        return changed
+    }
+
+    // feature: card.app_order
+    @discardableResult
+    func resetAppOrder() -> Bool {
+        let changed: Bool = locked {
+            let ordered = sortAppOrder(appOptions.map { ($0.id, $0.name) }, [])
+            var byOpt: [String: AppOption] = [:]
+            for o in appOptions { byOpt[o.id] = o }
+            let newOpts = ordered.compactMap { byOpt[$0] }
+            let didChange = customAppOrder || newOpts.map { $0.id } != appOptions.map { $0.id }
+            appOptions = newOpts
+            customAppOrder = false
+            orderExplicit = true
+            recomputePlan()
+            return didChange
+        }
+        if changed {
+            emit("state_changed", ["state": "card"])
+        }
+        return changed
     }
 
     func toggleApp(_ id: String, _ selected: Bool) {
@@ -586,6 +665,7 @@ final class Flow {
             s.canRemove = coreEntry != nil && info.kind != "magic"
             s.updates = updateLines(info, coreEntry, appOptions)
             s.primaryText = s.updates.isEmpty ? t("btn_continue") : t("btn_update_card")
+            s.customOrder = customAppOrder
             return s
         }
     }
@@ -647,7 +727,7 @@ final class Flow {
         var blocked = false
         let job: (Plan, CardInfo, Meta?, Bool)? = locked {
             guard state == .card, let info = cardInfo, let core = coreEntry else { return nil }
-            let p = Planner.make(info, [], core, action: "restore")
+            let p = Planner.make(info, [], core, action: "restore", appOrder: info.appOrder.isEmpty ? nil : info.appOrder)
             if !p.blockers.isEmpty {
                 blocked = true
                 return nil
@@ -1079,7 +1159,14 @@ final class Flow {
             return r
         }
         if target == .card, let d = drive, dirty {
-            locked { loadingCard = true }
+            locked {
+                if orderExplicit {
+                    draftOrderIds = customAppOrder ? appOptions.map { $0.id } : []
+                } else {
+                    draftOrderIds = nil
+                }
+                loadingCard = true
+            }
             run(background: background) { self.inspectAndLoadCard(d) }
         } else {
             locked { state = target }

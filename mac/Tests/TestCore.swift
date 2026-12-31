@@ -50,9 +50,16 @@ func coreTests(_ t: T, _ env: TestEnv) {
     t.section("spec/cases")
     for (file, key) in [("format_bytes.json", "cases"), ("semver.json", "valid"), ("semver.json", "compare"),
                         ("update.json", "version_from_location"), ("update.json", "is_newer"),
-                        ("update_offer.json", "cases"), ("source_key.json", "cases"), ("package_owners.json", "cases")] {
+                        ("update_offer.json", "cases"), ("source_key.json", "cases"),
+                        ("package_owners.json", "cases"), ("app_order.json", "cases")] {
         let n = (loadJSON(FS.join(env.spec, "cases", file))[key] as? [Any])?.count ?? 0
         t.ok(n > 0, "spec/cases/\(file) has \(key) cases (\(n))")
+    }
+    for c in loadJSON(FS.join(env.spec, "cases", "app_order.json"))["cases"] as? [[String: Any]] ?? [] {
+        let items = (c["items"] as? [[String]] ?? []).map { ($0[0], $0[1]) }
+        let order = c["order"] as? [String] ?? []
+        let expect = c["expect"] as? [String] ?? []
+        t.eq(sortAppOrder(items, order), expect, "app order: \(c["name"]!)")
     }
     for c in loadJSON(FS.join(env.spec, "cases", "format_bytes.json"))["cases"] as? [[String: Any]] ?? [] {
         let n = (c["in"] as! NSNumber).int64Value

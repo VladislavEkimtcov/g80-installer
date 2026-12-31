@@ -11,6 +11,7 @@ struct Plan {
     let summaryLines: [String]
     let keepExistingApps: Bool
     let requiredBytes: Int64
+    let appOrder: [String]?
 }
 
 // feature: plan.version_gate, plan.space
@@ -43,7 +44,7 @@ enum Planner {
     }
 
     static func make(_ info: CardInfo, _ selected: [Meta], _ core: Meta?, action: String = "install",
-                     driveKindHint: String? = nil) -> Plan {
+                     driveKindHint: String? = nil, appOrder: [String]? = nil) -> Plan {
         var warnings: [String] = []
         var blockers: [String] = []
         var summary: [String] = []
@@ -175,6 +176,7 @@ enum Planner {
             add(&blockers, "Not enough free space on card: need \(format1(Double(required) / 1048576)) MB (packages + \(maxFree) MB required free), only \(format1(Double(info.freeBytes) / 1048576)) MB free.")
         }
         return Plan(action: action, packages: toWrite, core: core, armAction: armAction, warnings: warnings,
-                    blockers: blockers, summaryLines: summary, keepExistingApps: keep, requiredBytes: required)
+                    blockers: blockers, summaryLines: summary, keepExistingApps: keep, requiredBytes: required,
+                    appOrder: (appOrder?.isEmpty == false) ? appOrder : nil)
     }
 }

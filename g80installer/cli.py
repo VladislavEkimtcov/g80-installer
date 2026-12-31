@@ -178,6 +178,8 @@ def _cmd_inspect(mount: str) -> int:
     print(f"Card software version: {info.card_sw_version or 'unknown'}")
     print(f"Card state: {info.card_state} (action: {info.action})")
     print(f"Apps on card: {', '.join(info.apps) if info.apps else 'none'}")
+    if info.app_order:
+        print(f"App order: {', '.join(info.app_order)}")
     print(f"Free space: {_format_bytes(info.free_bytes)} / {_format_bytes(info.total_bytes)}")
     if info.car_report is not None:
         cr = info.car_report
@@ -308,7 +310,13 @@ def _cmd_install(args: argparse.Namespace, config_dir: Path) -> int:
             return 1
         selected_entries.append(entry)
 
-    plan = make_plan(card_info, selected_entries, core_entry, action="install")
+    plan = make_plan(
+        card_info,
+        selected_entries,
+        core_entry,
+        action="install",
+        app_order=card_info.app_order or None,
+    )
     _print_plan(plan)
     if plan.blockers:
         return 1
@@ -358,7 +366,13 @@ def _cmd_remove(args: argparse.Namespace, config_dir: Path) -> int:
     index, local_dir = _load_index_and_local_dir(args, config_dir)
     core_entry = _find_core_entry(index)
 
-    plan = make_plan(card_info, [], core_entry, action="restore")
+    plan = make_plan(
+        card_info,
+        [],
+        core_entry,
+        action="restore",
+        app_order=card_info.app_order or None,
+    )
     _print_plan(plan)
     if plan.blockers:
         return 1

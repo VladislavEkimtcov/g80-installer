@@ -464,10 +464,78 @@ class G80App:
                 self._add_label(body, line, style="BodyBold.TLabel", pady=(0, 4), padx=(20, 0))
             self._add_label(body, t("card_updates_nudge"), style="Body.TLabel", pady=(4, 12))
 
-        self._add_label(body, t("card_apps_heading"), style="Heading.TLabel", pady=(8, 8))
+        self._apps_heading_row: Optional[ttk.Frame] = None
+        apps_hdr = ttk.Frame(body)
+        apps_hdr.pack(fill="x", pady=(8, 4))
+        ttk.Label(apps_hdr, text=t("card_apps_heading"), style="Heading.TLabel").pack(side="left")
+        if summary.get("custom_order"):
+            ttk.Button(
+                apps_hdr,
+                text=t("btn_sort_az"),
+                style="Link.TButton",
+                command=self.flow.reset_app_order,
+            ).pack(side="right")
 
+        if len(self.flow.app_options) >= 2:
+            self._add_label(body, t("card_apps_order_hint"), style="Body.TLabel", pady=(0, 6))
+
+        # feature: card.app_order
         self._app_vars.clear()
-        for opt in self.flow.app_options:
+        apps_list = tk.Frame(body, highlightthickness=0, bd=0)
+        apps_list.pack(fill="x", pady=(0, 4))
+        default_bg = self.style.lookup("TFrame", "background") or apps_list.cget("bg")
+        apps_list.configure(bg=default_bg)
+        drop_bar = tk.Frame(apps_list, bg="#2b6cb0", height=3)
+        row_items: List[tuple] = []
+        drag_state: Dict[str, object] = {"id": None, "start": -1, "target": -1}
+
+        def _row_target(y_root: int, start_idx: int) -> tuple:
+            others = [(i, rf) for i, (_aid, rf) in enumerate(row_items) if i != start_idx]
+            target = 0
+            for _i, rf in others:
+                mid = rf.winfo_rooty() + rf.winfo_height() / 2.0
+                if y_root > mid:
+                    target += 1
+            if not others:
+                return 0, 0
+            if target == 0:
+                line_y = others[0][1].winfo_y() - 1
+            else:
+                prev_rf = others[target - 1][1]
+                line_y = prev_rf.winfo_y() + prev_rf.winfo_height() - 1
+            return target, max(0, line_y)
+
+        def _on_drag_start(app_id: str, idx: int, _event: tk.Event) -> None:
+            if len(row_items) < 2:
+                return
+            drag_state["id"] = app_id
+            drag_state["start"] = idx
+            drag_state["target"] = idx
+            row_items[idx][1].configure(highlightthickness=2, highlightbackground="#2b6cb0")
+
+        def _on_drag_motion(event: tk.Event) -> None:
+            if drag_state["id"] is None:
+                return
+            start_idx = int(drag_state["start"])  # type: ignore[arg-type]
+            target, line_y = _row_target(event.y_root, start_idx)
+            drag_state["target"] = target
+            drop_bar.place(x=0, y=line_y, relwidth=1.0, height=3)
+            drop_bar.lift()
+
+        def _on_drag_end(_event: tk.Event) -> None:
+            app_id = drag_state["id"]
+            if app_id is None:
+                return
+            start_idx = int(drag_state["start"])  # type: ignore[arg-type]
+            target_idx = int(drag_state["target"])  # type: ignore[arg-type]
+            drag_state["id"] = None
+            drop_bar.place_forget()
+            if 0 <= start_idx < len(row_items):
+                row_items[start_idx][1].configure(highlightthickness=0)
+            if target_idx != start_idx:
+                self.flow.move_app(str(app_id), target_idx)
+
+        for idx, opt in enumerate(self.flow.app_options):
             checked = opt.id in self.flow.selected_app_ids
             var = tk.BooleanVar(value=checked)
             self._app_vars[opt.id] = var
@@ -486,8 +554,22 @@ class G80App:
                     version=opt.version,
                     size=format_bytes(opt.size_bytes),
                 )
+            row_frame = tk.Frame(apps_list, bg=default_bg, highlightthickness=0, bd=0, pady=2)
+            row_frame.pack(fill="x", anchor="w")
+            handle = tk.Label(
+                row_frame,
+                text="\u2261",
+                font=self._fonts["heading"],
+                bg=default_bg,
+                fg="#666666",
+                cursor="sb_v_double_arrow" if len(self.flow.app_options) >= 2 else "",
+                padx=8,
+            )
+            handle.pack(side="left", anchor="n", pady=(4, 0))
+            content = ttk.Frame(row_frame)
+            content.pack(side="left", fill="x", expand=True)
             cb = ttk.Checkbutton(
-                body,
+                content,
                 text=row_txt,
                 variable=var,
                 style="G80.TCheckbutton",
@@ -497,16 +579,21 @@ class G80App:
             cb.pack(anchor="w", pady=(2, 2))
             if opt.source_name:
                 self._add_label(
-                    body, t("card_app_from", source=opt.source_name), style="Body.TLabel", pady=(0, 6), padx=(36, 0)
+                    content, t("card_app_from", source=opt.source_name), style="Body.TLabel", pady=(0, 4), padx=(36, 0)
                 )
             if not opt.allowed and opt.reason:
                 self._add_label(
-                    body,
+                    content,
                     opt.reason,
                     style="Body.TLabel",
-                    pady=(0, 8),
+                    pady=(0, 4),
                     padx=(36, 0),
                 )
+            for w in (row_frame, handle):
+                w.bind("<ButtonPress-1>", partial(_on_drag_start, opt.id, idx))
+                w.bind("<B1-Motion>", _on_drag_motion)
+                w.bind("<ButtonRelease-1>", _on_drag_end)
+            row_items.append((opt.id, row_frame))
 
         self._add_label(body, summary.get("space_line", ""), style="Body.TLabel", pady=(12, 6))
         blocker_text = summary.get("blocker_text")

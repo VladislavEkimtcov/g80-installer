@@ -116,6 +116,19 @@ def _expected_core_targets(
 
 
 INSTALLED_RECORD = ".package.json"
+ORDER_FILE = ".order.json"
+
+
+# feature: card.app_order
+def write_app_order(root: Path, order: Sequence[str]) -> List[Tuple[Path, str]]:
+    """Write the preferred launcher tile order to g80apps/.order.json (copy-first). Returns [(path, sha256)]."""
+    ids = [str(aid) for aid in order if isinstance(aid, str) and aid]
+    if not ids:
+        return []
+    data = (json.dumps({"order": ids}, indent=2) + "\n").encode("utf-8")
+    dst = root / "g80apps" / ORDER_FILE
+    g80card.write_file_copy_first(dst, data, mode=0o644)
+    return [(dst, g80card.sha256_bytes(data))]
 
 
 def write_installed_records(root: Path, app_pkg_paths: Sequence[Union[str, Path]]) -> List[Tuple[Path, str]]:
@@ -303,6 +316,8 @@ def apply(
                 extra_verified.extend(_copy_dir_plain_with_hashes(backup_dir, dst_dir))
 
             extra_verified.extend(write_installed_records(root, app_pkg_paths))
+            if plan.app_order:
+                extra_verified.extend(write_app_order(root, plan.app_order))
         except g80card.ReadBackError as exc:
             # a file that did not read back what was written: "verification failed: ..." (err_verify)
             raise ApplyError(str(exc)) from exc

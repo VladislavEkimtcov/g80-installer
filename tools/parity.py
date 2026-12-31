@@ -293,6 +293,27 @@ def export(out, reuse_source=None):
         "cases": [{"name": n, "indexes": i, "expect": package_owners(i)} for n, i in merges]},
         indent=2) + "\n", encoding="utf-8")
 
+    # app display order (card.app_order)
+    from g80installer.flow import sort_app_order
+
+    order_cases = [
+        ("no preference: sorted alphabetically (case-insensitive)",
+         [["q20", "20 Questions"], ["durak", "Durak"], ["carplay", "CarPlay"], ["alpha", "alpha"]], []),
+        ("full custom order",
+         [["aa", "Alpha"], ["bb", "Bravo"], ["cc", "Charlie"]], ["cc", "aa", "bb"]),
+        ("partial order: listed first, rest alphabetically after",
+         [["aa", "Alpha"], ["bb", "Bravo"], ["cc", "Charlie"], ["dd", "delta"]], ["cc", "aa"]),
+        ("stale and duplicate ids ignored",
+         [["aa", "Alpha"], ["bb", "Bravo"], ["cc", "Charlie"]], ["ghost", "bb", "bb", "aa"]),
+        ("case-insensitive tie-break by name then id",
+         [["b", "alpha"], ["a", "alpha"], ["c", "Alpha"]], []),
+    ]
+    (out / "cases" / "app_order.json").write_text(json.dumps({
+        "generated": "tools/parity.py --export from g80installer.flow.sort_app_order",
+        "cases": [{"name": n, "items": items, "order": order,
+                   "expect": sort_app_order([tuple(x) for x in items], order)}
+                  for n, items, order in order_cases]}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
     # a signed TEST source (core 1.5.0, carplay sd-only, q20 sd+usb) and its packages
     # Reused when present: the .g80pkg zips' bytes depend on the zlib a Python was built with, and the card
     # vectors depend only on what is inside them. --fresh-source rebuilds them.

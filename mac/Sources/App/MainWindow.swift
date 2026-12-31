@@ -383,28 +383,28 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             }
             label(t("card_updates_nudge"), top: 4, bottom: 12)
         }
-        label(t("card_apps_heading"), MainWindowController.headingFont, top: 8, bottom: 8)
-        for o in flow.appOptions {
-            let text = o.isUpdate
-                ? t("card_app_row_update", ["name": o.name, "old": o.installedVersion ?? "", "version": o.version, "size": formatBytes(o.sizeBytes)])
-                : t("card_app_row", ["name": o.name, "version": o.version, "size": formatBytes(o.sizeBytes)])
-            let cb = ClosureButton(checkboxWithTitle: text) { [weak self] sender in
-                self?.flow.toggleApp(o.id, sender.state == .on)
-            }
-            cb.font = MainWindowController.bodyFont
-            cb.state = flow.selectedAppIds.contains(o.id) ? .on : .off
-            cb.isEnabled = o.allowed
-            cb.translatesAutoresizingMaskIntoConstraints = false
-            addSpacer(6, bodyStack)
-            bodyStack.addArrangedSubview(cb)
-            addSpacer(6, bodyStack)
-            if let from = o.sourceName {
-                label(t("card_app_from", ["source": from]), bottom: 6, indent: 28)
-            }
-            if !o.allowed, let r = o.reason {
-                label(r, bottom: 8, indent: 28)
-            }
+        // feature: card.app_order
+        let heading = NSTextField(labelWithString: t("card_apps_heading"))
+        heading.font = MainWindowController.headingFont
+        heading.translatesAutoresizingMaskIntoConstraints = false
+        heading.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        var headerViews: [NSView] = [heading]
+        if s.customOrder {
+            headerViews.append(button(t("btn_sort_az")) { [weak self] in
+                _ = self?.flow.resetAppOrder()
+            })
         }
+        addFull(row(headerViews), top: 8, bottom: flow.appOptions.count >= 2 ? 4 : 8)
+        if flow.appOptions.count >= 2 {
+            label(t("card_apps_order_hint"), bottom: 8)
+        }
+        let appList = ReorderableAppListView(
+            options: flow.appOptions,
+            selectedIds: flow.selectedAppIds,
+            onToggle: { [weak self] id, on in self?.flow.toggleApp(id, on) },
+            onMove: { [weak self] id, to in _ = self?.flow.moveApp(id, to: to) }
+        )
+        addFull(appList, bottom: 4)
         label(s.spaceLine, top: 12, bottom: 6)
         if let b = s.blockerText {
             label(b, MainWindowController.bodyBoldFont, bottom: 10)
@@ -661,6 +661,208 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             return false
         }
         return true
+    }
+}
+
+/// Drag-to-reorder list of app checkboxes with a live insertion indicator.
+// feature: card.app_order
+private final class DragHandleLabel: NSTextField {
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        return nil
+    }
+}
+
+private final class ReorderableAppListView: NSView {
+    private struct Row {
+        let id: String
+        let view: NSView
+        let handleFrameView: NSView
+    }
+
+    private let stack = NSStackView()
+    private let dropIndicator = NSView()
+    private var rows: [Row] = []
+    private let canReorder: Bool
+    private let onMove: (String, Int) -> Void
+    private var dragStartIdx: Int?
+    private var dragTargetIdx: Int?
+
+    override var isFlipped: Bool { return true }
+
+    init(options: [AppOption], selectedIds: Set<String>,
+         onToggle: @escaping (String, Bool) -> Void,
+         onMove: @escaping (String, Int) -> Void) {
+        self.canReorder = options.count >= 2
+        self.onMove = onMove
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 4
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+
+        dropIndicator.wantsLayer = true
+        dropIndicator.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+        dropIndicator.layer?.cornerRadius = 1.5
+        dropIndicator.isHidden = true
+        addSubview(dropIndicator)
+
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+
+        for o in options {
+            let rv = makeRow(o, checked: selectedIds.contains(o.id), onToggle: onToggle)
+            stack.addArrangedSubview(rv.view)
+            rv.view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+            rows.append(rv)
+        }
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("not used")
+    }
+
+    private func makeRow(_ o: AppOption, checked: Bool, onToggle: @escaping (String, Bool) -> Void) -> Row {
+        let container = NSView()
+        container.translatesAutoresizingMaskIntoConstraints = false
+        container.wantsLayer = true
+        container.layer?.cornerRadius = 6
+
+        let handle = DragHandleLabel(labelWithString: "\u{2261}")
+        handle.font = MainWindowController.headingFont
+        handle.textColor = canReorder ? .secondaryLabelColor : .tertiaryLabelColor
+        handle.alignment = .center
+        handle.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(handle)
+
+        let inner = NSStackView()
+        inner.orientation = .vertical
+        inner.alignment = .leading
+        inner.spacing = 4
+        inner.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(inner)
+
+        let text = o.isUpdate
+            ? t("card_app_row_update", ["name": o.name, "old": o.installedVersion ?? "", "version": o.version, "size": formatBytes(o.sizeBytes)])
+            : t("card_app_row", ["name": o.name, "version": o.version, "size": formatBytes(o.sizeBytes)])
+        let cb = ClosureButton(checkboxWithTitle: text) { sender in
+            onToggle(o.id, sender.state == .on)
+        }
+        cb.font = MainWindowController.bodyFont
+        cb.state = checked ? .on : .off
+        cb.isEnabled = o.allowed
+        cb.translatesAutoresizingMaskIntoConstraints = false
+        inner.addArrangedSubview(cb)
+
+        if let from = o.sourceName {
+            let l = NSTextField(wrappingLabelWithString: t("card_app_from", ["source": from]))
+            l.font = MainWindowController.bodyFont
+            l.translatesAutoresizingMaskIntoConstraints = false
+            inner.addArrangedSubview(l)
+            l.leadingAnchor.constraint(equalTo: inner.leadingAnchor, constant: 28).isActive = true
+            l.widthAnchor.constraint(lessThanOrEqualTo: inner.widthAnchor, constant: -28).isActive = true
+        }
+        if !o.allowed, let r = o.reason {
+            let l = NSTextField(wrappingLabelWithString: r)
+            l.font = MainWindowController.bodyFont
+            l.translatesAutoresizingMaskIntoConstraints = false
+            inner.addArrangedSubview(l)
+            l.leadingAnchor.constraint(equalTo: inner.leadingAnchor, constant: 28).isActive = true
+            l.widthAnchor.constraint(lessThanOrEqualTo: inner.widthAnchor, constant: -28).isActive = true
+        }
+
+        NSLayoutConstraint.activate([
+            handle.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 2),
+            handle.topAnchor.constraint(equalTo: container.topAnchor, constant: 3),
+            handle.widthAnchor.constraint(equalToConstant: 28),
+            handle.heightAnchor.constraint(equalToConstant: 28),
+
+            inner.leadingAnchor.constraint(equalTo: handle.trailingAnchor, constant: 4),
+            inner.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -4),
+            inner.topAnchor.constraint(equalTo: container.topAnchor, constant: 6),
+            inner.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -6),
+        ])
+        return Row(id: o.id, view: container, handleFrameView: handle)
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        guard canReorder else { return }
+        for r in rows {
+            let rect = r.handleFrameView.convert(r.handleFrameView.bounds, to: self)
+            addCursorRect(rect, cursor: .openHand)
+        }
+    }
+
+    private func rowIndex(at pt: NSPoint) -> Int? {
+        for (i, r) in rows.enumerated() {
+            let f = r.view.convert(r.view.bounds, to: self)
+            if f.contains(pt) { return i }
+        }
+        return nil
+    }
+
+    private func targetSlot(forY y: CGFloat, start: Int) -> (Int, CGFloat) {
+        let others = rows.enumerated().filter { $0.offset != start }.map { $0.element }
+        var target = 0
+        for r in others {
+            let f = r.view.convert(r.view.bounds, to: self)
+            if y > f.midY { target += 1 }
+        }
+        guard !others.isEmpty else { return (0, 0) }
+        let lineY: CGFloat
+        if target == 0 {
+            lineY = others[0].view.convert(others[0].view.bounds, to: self).minY - 2
+        } else {
+            lineY = others[target - 1].view.convert(others[target - 1].view.bounds, to: self).maxY + 1
+        }
+        return (target, max(0, lineY))
+    }
+
+    private func highlight(_ idx: Int?, on: Bool) {
+        guard let i = idx, i >= 0 && i < rows.count else { return }
+        let layer = rows[i].view.layer
+        layer?.borderWidth = on ? 2 : 0
+        layer?.borderColor = on ? NSColor.controlAccentColor.cgColor : nil
+        layer?.backgroundColor = on ? NSColor.controlAccentColor.withAlphaComponent(0.08).cgColor : nil
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard canReorder else { super.mouseDown(with: event); return }
+        let pt = convert(event.locationInWindow, from: nil)
+        guard let idx = rowIndex(at: pt) else { return }
+        dragStartIdx = idx
+        dragTargetIdx = idx
+        highlight(idx, on: true)
+        NSCursor.closedHand.push()
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard canReorder, let start = dragStartIdx else { return }
+        let pt = convert(event.locationInWindow, from: nil)
+        let (target, lineY) = targetSlot(forY: pt.y, start: start)
+        dragTargetIdx = target
+        dropIndicator.frame = NSRect(x: 0, y: lineY, width: bounds.width, height: 3)
+        dropIndicator.isHidden = false
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let start = dragStartIdx else { super.mouseUp(with: event); return }
+        let target = dragTargetIdx ?? start
+        dragStartIdx = nil
+        dragTargetIdx = nil
+        dropIndicator.isHidden = true
+        highlight(start, on: false)
+        NSCursor.pop()
+        if target != start && start < rows.count {
+            onMove(rows[start].id, target)
+        }
     }
 }
 

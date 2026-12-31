@@ -324,4 +324,43 @@ open(sys.argv[2] + '/index.json.minisig', 'w').write(g80card.sign_minisig(seed, 
     try? FS.remove(first)
     tf.selectDrive(tf.drives[0], background: false)
     t.ok(tf.state == .error, "no source left at all: the error screen")
+
+    // feature: card.app_order
+    t.section("flow: app order (drag, persist, remove, reset)")
+    (flow, ejects, card) = makeFlow(env, "order", drives: "GENESIS_SD", cardFrom: mapCard)
+    flow.nextFromWelcome(background: false)
+    t.eq(flow.appOptions.map { $0.id }, ["carplay", "q20"], "default order is alphabetical")
+    t.ok(!flow.customAppOrder, "no custom order initially")
+    t.ok(flow.plan?.appOrder == nil, "no .order.json planned without dragging")
+    flow.toggleApp("q20", true)
+    t.ok(flow.startInstall(background: false), "install default order")
+    let orderPath = FS.join(card, "g80apps", ".order.json")
+    t.ok(!FS.exists(orderPath), "no .order.json written when not reordered")
+
+    flow.startOver()
+    flow.nextFromWelcome(background: false)
+    t.ok(flow.moveApp("q20", to: 0), "drag q20 to first")
+    t.eq(flow.appOptions.map { $0.id }, ["q20", "carplay"], "appOptions updated")
+    t.ok(flow.customAppOrder, "custom order enabled")
+    t.eq(flow.plan?.appOrder ?? [], ["q20", "carplay"], "plan carries custom order")
+    t.ok(flow.startInstall(background: false), "install custom order")
+    let savedOrd = (try? JSON.parse(FS.readData(orderPath))) as? [String: Any]
+    t.eq(savedOrd?["order"] as? [String] ?? [], ["q20", "carplay"], ".order.json written and verified")
+
+    flow.startOver()
+    flow.nextFromWelcome(background: false)
+    t.ok(flow.customAppOrder, "re-inspect keeps custom order flag")
+    t.eq(flow.appOptions.map { $0.id }, ["q20", "carplay"], "re-inspect loads saved order")
+
+    t.ok(flow.startRemove(background: false), "Remove Apps keeps .order.json")
+    let keptOrd = (try? JSON.parse(FS.readData(orderPath))) as? [String: Any]
+    t.eq(keptOrd?["order"] as? [String] ?? [], ["q20", "carplay"], ".order.json preserved across Remove Apps")
+
+    flow.startOver()
+    flow.nextFromWelcome(background: false)
+    t.ok(flow.resetAppOrder(), "Reset A-Z clears custom order")
+    t.ok(!flow.customAppOrder, "custom order cleared")
+    t.eq(flow.appOptions.map { $0.id }, ["carplay", "q20"], "back to alphabetical")
+    t.ok(flow.startInstall(background: false), "install after reset")
+    t.ok(!FS.exists(orderPath), ".order.json removed after Reset A-Z")
 }

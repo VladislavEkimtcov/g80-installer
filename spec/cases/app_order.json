@@ -1,0 +1,142 @@
+{
+  "generated": "tools/parity.py --export from g80installer.flow.sort_app_order",
+  "cases": [
+    {
+      "name": "no preference: sorted alphabetically (case-insensitive)",
+      "items": [
+        [
+          "q20",
+          "20 Questions"
+        ],
+        [
+          "durak",
+          "Durak"
+        ],
+        [
+          "carplay",
+          "CarPlay"
+        ],
+        [
+          "alpha",
+          "alpha"
+        ]
+      ],
+      "order": [],
+      "expect": [
+        "q20",
+        "alpha",
+        "carplay",
+        "durak"
+      ]
+    },
+    {
+      "name": "full custom order",
+      "items": [
+        [
+          "aa",
+          "Alpha"
+        ],
+        [
+          "bb",
+          "Bravo"
+        ],
+        [
+          "cc",
+          "Charlie"
+        ]
+      ],
+      "order": [
+        "cc",
+        "aa",
+        "bb"
+      ],
+      "expect": [
+        "cc",
+        "aa",
+        "bb"
+      ]
+    },
+    {
+      "name": "partial order: listed first, rest alphabetically after",
+      "items": [
+        [
+          "aa",
+          "Alpha"
+        ],
+        [
+          "bb",
+          "Bravo"
+        ],
+        [
+          "cc",
+          "Charlie"
+        ],
+        [
+          "dd",
+          "delta"
+        ]
+      ],
+      "order": [
+        "cc",
+        "aa"
+      ],
+      "expect": [
+        "cc",
+        "aa",
+        "bb",
+        "dd"
+      ]
+    },
+    {
+      "name": "stale and duplicate ids ignored",
+      "items": [
+        [
+          "aa",
+          "Alpha"
+        ],
+        [
+          "bb",
+          "Bravo"
+        ],
+        [
+          "cc",
+          "Charlie"
+        ]
+      ],
+      "order": [
+        "ghost",
+        "bb",
+        "bb",
+        "aa"
+      ],
+      "expect": [
+        "bb",
+        "aa",
+        "cc"
+      ]
+    },
+    {
+      "name": "case-insensitive tie-break by name then id",
+      "items": [
+        [
+          "b",
+          "alpha"
+        ],
+        [
+          "a",
+          "alpha"
+        ],
+        [
+          "c",
+          "Alpha"
+        ]
+      ],
+      "order": [],
+      "expect": [
+        "c",
+        "a",
+        "b"
+      ]
+    }
+  ]
+}

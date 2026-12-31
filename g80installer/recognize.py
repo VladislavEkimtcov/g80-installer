@@ -57,9 +57,39 @@ class CardInfo:
     app_versions: Dict[str, Optional[str]] = field(default_factory=dict)
     # app id -> the name in its app.json on the card (shown when no source lists the app)
     app_names: Dict[str, str] = field(default_factory=dict)
+    # preferred launcher tile order from g80apps/.order.json ([] = alphabetical)
+    app_order: List[str] = field(default_factory=list)
 
 
 INSTALLED_RECORD = ".package.json"
+ORDER_FILE = ".order.json"
+_APP_ID_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
+
+
+# feature: card.app_order
+def read_app_order(root: Path) -> List[str]:
+    """The preferred app id order from g80apps/.order.json, or [] when absent or invalid."""
+    order_path = root / "g80apps" / ORDER_FILE
+    if not order_path.is_file():
+        return []
+    try:
+        import json
+
+        if order_path.stat().st_size > 64 * 1024:
+            return []
+        meta = json.loads(order_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    raw = meta.get("order") if isinstance(meta, dict) else None
+    if not isinstance(raw, list):
+        return []
+    out: List[str] = []
+    seen = set()
+    for item in raw:
+        if isinstance(item, str) and _APP_ID_RE.match(item) and item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
 
 
 # feature: card.update_offer
@@ -347,4 +377,5 @@ def inspect(mount: Union[str, Path]) -> CardInfo:
         problems=problems,
         app_versions={aid: read_installed_version(root / "g80apps" / aid) for aid in apps},
         app_names={aid: n for aid in apps for n in [read_app_name(root / "g80apps" / aid)] if n},
+        app_order=read_app_order(root),
     )

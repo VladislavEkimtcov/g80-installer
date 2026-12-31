@@ -103,6 +103,17 @@ enum Applier {
         return out
     }
 
+    // feature: card.app_order
+    /// Write the preferred launcher tile order to g80apps/.order.json (copy-first). Returns (path, sha256) to verify.
+    static func writeAppOrder(_ root: String, _ order: [String]) throws -> [(String, String)] {
+        let ids = order.filter { !$0.isEmpty }
+        if ids.isEmpty { return [] }
+        let data = Data((JSON.dumpsPython(["order": ids]) + "\n").utf8)
+        let dst = FS.join(root, "g80apps", Recognize.orderFile)
+        try FS.writePlain(dst, data, mode: 0o644)
+        return [(dst, Hash.sha256Hex(data))]
+    }
+
     static func expectedCoreTargets(_ coreMeta: Meta, _ arm: String) -> [(String, String)] {
         let files = coreMeta["files"] as? [String: Any] ?? [:]
         var out: [(String, String)] = []
@@ -242,6 +253,9 @@ enum Applier {
                     extraVerified += try copyDirPlainWithHashes(backup, FS.join(mount, "g80apps", name))
                 }
                 extraVerified += try writeInstalledRecords(mount, appPkgs)
+                if let order = plan.appOrder, !order.isEmpty {
+                    extraVerified += try writeAppOrder(mount, order)
+                }
             } catch let e as CardError {
                 throw ApplyError("g80card install failed: \(e)")
             } catch let e as ReadBackError {

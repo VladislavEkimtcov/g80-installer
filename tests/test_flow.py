@@ -655,6 +655,92 @@ class TestTextsAndFlow(unittest.TestCase):
         self.assertEqual(st["state"], "armed")
         self.assertEqual(st["action"], "restore")
 
+    # feature: card.app_order
+    def test_app_order_cases_match_spec(self):
+        from g80installer.flow import sort_app_order
+
+        spec_path = Path(__file__).resolve().parents[1] / "spec" / "cases" / "app_order.json"
+        doc = json.loads(spec_path.read_text(encoding="utf-8"))
+        for c in doc["cases"]:
+            got = sort_app_order([tuple(x) for x in c["items"]], c["order"])
+            self.assertEqual(got, c["expect"], c["name"])
+
+    def test_app_order_default_alpha_drag_persist_remove_reset(self):
+        # Add an app ("Alpha") that sorts before CarPlay alphabetically.
+        alpha_src = self._added_source("Sam", [("alpha", "1.0.0")])
+        idx_path = alpha_src / "index.json"
+        idx_data = json.loads(idx_path.read_text(encoding="utf-8"))
+        idx_data["packages"][0]["name"] = "Alpha"
+        raw = json.dumps(idx_data).encode("utf-8")
+        seed = bytes.fromhex(OTHER_SEED_HEX)
+        idx_path.write_bytes(raw)
+        (alpha_src / "index.json.minisig").write_text(g80card.sign_minisig(seed, raw), encoding="utf-8")
+        add_source(alpha_src, config_dir=self.cfg)
+
+        card = make_synthetic_map_card(self.drives_root / "ORDER_SD")
+        flow = self._make_flow()
+        flow.next_from_welcome(background=False)
+        self.assertEqual(flow.state, "card")
+        self.assertEqual([o.id for o in flow.app_options], ["alpha", "carplay", "q20"])
+        self.assertFalse(flow.custom_app_order)
+        self.assertIsNone(flow.plan.app_order)
+
+        # Install without dragging: no .order.json is written.
+        flow.set_selected_apps(["carplay", "q20"])
+        flow.start_install(background=False)
+        self.assertEqual(flow.state, "done")
+        order_file = card / "g80apps" / ".order.json"
+        self.assertFalse(order_file.exists())
+
+        # Re-inspect, drag q20 ahead of carplay, install: .order.json written and verified.
+        flow.start_over()
+        flow.next_from_welcome(background=False)
+        self.assertEqual([o.id for o in flow.app_options], ["alpha", "carplay", "q20"])
+        self.assertTrue(flow.move_app("q20", 1))
+        self.assertEqual([o.id for o in flow.app_options], ["alpha", "q20", "carplay"])
+        self.assertTrue(flow.custom_app_order)
+        self.assertEqual(flow.plan.app_order, ["q20", "carplay"])
+        flow.start_install(background=False)
+        self.assertEqual(flow.state, "done")
+        self.assertEqual(json.loads(order_file.read_text(encoding="utf-8")), {"order": ["q20", "carplay"]})
+
+        # Re-inspect loads the saved order back, and unlisted apps follow alphabetically.
+        flow.start_over()
+        flow.next_from_welcome(background=False)
+        self.assertTrue(flow.custom_app_order)
+        self.assertEqual([o.id for o in flow.app_options], ["q20", "carplay", "alpha"])
+
+        # Remove Apps keeps .order.json.
+        self.assertTrue(flow.start_remove(background=False))
+        self.assertEqual(flow.state, "done")
+        self.assertEqual(json.loads(order_file.read_text(encoding="utf-8")), {"order": ["q20", "carplay"]})
+
+        # Reset A-Z clears custom order and removes .order.json on the next install.
+        flow.start_over()
+        flow.next_from_welcome(background=False)
+        self.assertTrue(flow.custom_app_order)
+        self.assertTrue(flow.reset_app_order())
+        self.assertFalse(flow.custom_app_order)
+        self.assertEqual([o.id for o in flow.app_options], ["alpha", "carplay", "q20"])
+        self.assertIsNone(flow.plan.app_order)
+        flow.start_install(background=False)
+        self.assertEqual(flow.state, "done")
+        self.assertFalse(order_file.exists())
+
+    def test_read_app_order_ignores_invalid_and_duplicates(self):
+        from g80installer.recognize import read_app_order
+
+        card = self.tmp / "ord_card"
+        gdir = card / "g80apps"
+        gdir.mkdir(parents=True)
+        (gdir / ".order.json").write_text(
+            json.dumps({"order": ["bb", "BAD!", 123, "aa", "bb", "../x"]}),
+            encoding="utf-8",
+        )
+        self.assertEqual(read_app_order(card), ["bb", "aa"])
+        (gdir / ".order.json").write_text("{not json", encoding="utf-8")
+        self.assertEqual(read_app_order(card), [])
+
 
 def flow_inspect_via_plan(card: Path, entries, core_entry, src_dir: Path, cfg: Path) -> str:
     from g80installer.recognize import inspect as rec_inspect

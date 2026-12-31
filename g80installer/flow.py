@@ -192,6 +192,26 @@ def _map_exception_message(exc: Exception, *, pkg_name: str = "") -> str:
     return t("err_generic")
 
 
+# feature: card.app_order
+def sort_app_order(
+    items: Sequence[Tuple[str, str]],
+    order_ids: Sequence[str] = (),
+) -> List[str]:
+    """Order (app_id, name) pairs by explicit order_ids first, then alphabetically by name (case-insensitive)."""
+    rank: Dict[str, int] = {}
+    for aid in order_ids:
+        if aid not in rank:
+            rank[aid] = len(rank)
+    fallback = len(rank)
+    return [
+        aid
+        for aid, _name in sorted(
+            items,
+            key=lambda pair: (rank.get(pair[0], fallback), pair[1].lower(), pair[1], pair[0]),
+        )
+    ]
+
+
 # feature: card.update_offer
 def update_lines(info: CardInfo, core: Optional[Dict[str, Any]], options: Sequence[AppOption]) -> List[str]:
     """What has a newer version here than on this card or in the car (spec/cases/update_offer.json).
@@ -260,6 +280,9 @@ class Flow:
         self.core_entry: Optional[Dict[str, Any]] = None
         self.app_options: List[AppOption] = []
         self.selected_app_ids: Set[str] = set()
+        self.custom_app_order: bool = False
+        self._draft_order_ids: Optional[List[str]] = None
+        self._order_explicit: bool = False
         self.plan: Optional[Plan] = None
         self._pkg_local_dirs: Dict[Tuple[str, str], Optional[Path]] = {}
 
@@ -410,6 +433,9 @@ class Flow:
             self.card_info = None
             self.app_options = []
             self.selected_app_ids = set()
+            self.custom_app_order = False
+            self._draft_order_ids = None
+            self._order_explicit = False
             self.plan = None
             self.apply_report = None
             self.done_message = ""
@@ -565,7 +591,7 @@ class Flow:
 
         return core_entry, all_apps
 
-    # feature: card.app_list
+    # feature: card.app_list, card.app_order
     def _build_app_options(
         self,
         card_info: CardInfo,
@@ -573,6 +599,7 @@ class Flow:
         all_apps: List[Dict[str, Any]],
         *,
         drive_kind_hint: Optional[str] = None,
+        order_ids: Sequence[str] = (),
     ) -> List[AppOption]:
         if core_entry is not None:
             effective_core = str(core_entry["version"])
@@ -585,10 +612,9 @@ class Flow:
         for pkg in all_apps:
             by_id.setdefault(str(pkg["id"]), []).append(pkg)
 
-        ordered_ids = sorted(by_id.keys(), key=lambda pid: (0 if pid == "carplay" else 1, pid))
         options: List[AppOption] = []
 
-        for pid in ordered_ids:
+        for pid in sorted(by_id.keys()):
             entries = sorted(
                 by_id[pid],
                 key=lambda p: g80card.parse_semver(str(p["version"])),
@@ -647,7 +673,9 @@ class Flow:
                     source_name=self._app_sources.get(pid),
                 )
             )
-        return options
+        ordered = sort_app_order([(o.id, o.name) for o in options], order_ids)
+        by_opt = {o.id: o for o in options}
+        return [by_opt[pid] for pid in ordered]
 
     def _inspect_and_load_card(self, drive: Drive) -> None:
         try:
@@ -700,8 +728,17 @@ class Flow:
             )
             return
 
+        with self._lock:
+            draft = self._draft_order_ids
+            self._draft_order_ids = None
+        if draft is not None:
+            order_ids = draft
+            has_custom = bool(draft)
+        else:
+            order_ids = info.app_order
+            has_custom = bool(info.app_order)
         options = self._build_app_options(
-            info, core_entry, all_apps, drive_kind_hint=drive.kind_hint
+            info, core_entry, all_apps, drive_kind_hint=drive.kind_hint, order_ids=order_ids
         )
         default_selected = {opt.id for opt in options if opt.selected_by_default}
 
@@ -711,6 +748,8 @@ class Flow:
             self.core_entry = core_entry
             self.app_options = options
             self.selected_app_ids = default_selected
+            self.custom_app_order = has_custom
+            self._order_explicit = draft is not None
             self.loading_card = False
             self.backup_done = False
             self.backup_path = None
@@ -726,13 +765,53 @@ class Flow:
         selected_entries = [
             opt.entry for opt in self.app_options if opt.id in self.selected_app_ids
         ]
+        order = (
+            [opt.id for opt in self.app_options if opt.id in self.selected_app_ids]
+            if self.custom_app_order
+            else None
+        )
         self.plan = make_plan(
             self.card_info,
             selected_entries,
             self.core_entry,
             action="install",
             drive_kind_hint=self.selected_drive.kind_hint if self.selected_drive is not None else None,
+            app_order=order,
         )
+
+    # feature: card.app_order
+    def move_app(self, app_id: str, to_index: int) -> bool:
+        """Move ``app_id`` to ``to_index`` in the launcher display order."""
+        with self._lock:
+            idx = next((i for i, o in enumerate(self.app_options) if o.id == app_id), -1)
+            if idx < 0:
+                return False
+            target = max(0, min(len(self.app_options) - 1, int(to_index)))
+            if target == idx:
+                return False
+            item = self.app_options.pop(idx)
+            self.app_options.insert(target, item)
+            self.custom_app_order = True
+            self._order_explicit = True
+            self._recompute_plan_locked()
+        self._emit("state_changed", state="card")
+        return True
+
+    # feature: card.app_order
+    def reset_app_order(self) -> bool:
+        """Clear any custom order preference and sort apps alphabetically."""
+        with self._lock:
+            ordered = sort_app_order([(o.id, o.name) for o in self.app_options], ())
+            by_opt = {o.id: o for o in self.app_options}
+            new_opts = [by_opt[pid] for pid in ordered]
+            changed = self.custom_app_order or [o.id for o in new_opts] != [o.id for o in self.app_options]
+            self.app_options = new_opts
+            self.custom_app_order = False
+            self._order_explicit = True
+            self._recompute_plan_locked()
+        if changed:
+            self._emit("state_changed", state="card")
+        return changed
 
     def toggle_app(self, app_id: str, selected: bool) -> None:
         with self._lock:
@@ -851,6 +930,7 @@ class Flow:
             "can_remove": self.core_entry is not None and info.kind != "magic",
             "updates": updates,
             "primary_text": t("btn_update_card") if updates else t("btn_continue"),
+            "custom_order": self.custom_app_order,
         }
 
     def available_updates(self) -> List[str]:
@@ -924,7 +1004,13 @@ class Flow:
             info = self.card_info
             core_entry = self.core_entry
             eject_after = self.eject_after_install
-            restore_plan = make_plan(info, [], core_entry, action="restore")
+            restore_plan = make_plan(
+                info,
+                [],
+                core_entry,
+                action="restore",
+                app_order=list(info.app_order) if info.app_order else None,
+            )
             if restore_plan.blockers:
                 self._enter_error(
                     t("refusal_card_title"),
@@ -1353,6 +1439,10 @@ class Flow:
             self.source_status = None
         if target == "card" and drive is not None and dirty:
             with self._lock:
+                if self._order_explicit:
+                    self._draft_order_ids = [o.id for o in self.app_options] if self.custom_app_order else []
+                else:
+                    self._draft_order_ids = None
                 self.loading_card = True
             self._run_task(lambda: self._inspect_and_load_card(drive), background=background)
         else:
