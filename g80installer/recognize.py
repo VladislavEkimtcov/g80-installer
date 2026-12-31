@@ -299,13 +299,25 @@ def _read_newest_car_report(root: Path) -> Optional[CarReport]:
     )
 
 
+def is_map_card(root: Path) -> bool:
+    """The car's map program is on the card, or OEM map content with an update manifest."""
+    if (root / "Bin" / "AppNavi").is_file():
+        return True
+    has_xml = (root / ".lge.upgrade.xml").is_file() or (
+        root / "g80apps" / ".installer" / "stash" / ".lge.upgrade.xml"
+    ).is_file()
+    return has_xml and any((root / marker).exists() for marker in _OEM_MARKERS)
+
+
 # feature: card.recognize
 def inspect(mount: Union[str, Path]) -> CardInfo:
     """Inspect a mounted card or USB stick and return a CardInfo summary.
 
     ``medium`` is ``"sd"`` for a recognized ``map_card`` and ``"usb"`` otherwise.
-    A blank SD card counts as ``usb`` because without OEM map content or a
-    ``.lge.upgrade.xml`` it cannot be distinguished from a USB stick on disk.
+    A map card holds the car's map program (``Bin/AppNavi``), or OEM map content and a
+    ``.lge.upgrade.xml``. The first test alone finds a card made by G80 Map Trimmer, which
+    leaves out the update files. A blank SD card counts as ``usb``: on disk it cannot be
+    distinguished from a USB stick.
     """
     root = Path(mount)
     if not root.is_dir():
@@ -321,14 +333,10 @@ def inspect(mount: Union[str, Path]) -> CardInfo:
     stash_map: Dict[str, str] = state_details["stash"]  # type: ignore[assignment]
 
     is_magic = os.path.lexists(root / "AppUpgrade.oem") or os.path.lexists(root / "g80mod" / "oem_stock")
-    has_xml = (root / ".lge.upgrade.xml").is_file() or (
-        root / "g80apps" / ".installer" / "stash" / ".lge.upgrade.xml"
-    ).is_file()
-    has_oem = any((root / marker).exists() for marker in _OEM_MARKERS)
 
     if is_magic:
         kind = "magic"
-    elif has_xml and has_oem:
+    elif is_map_card(root):
         kind = "map_card"
     elif (root / "g80apps").is_dir():
         kind = "apps_card"

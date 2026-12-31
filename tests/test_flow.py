@@ -251,6 +251,22 @@ class TestTextsAndFlow(unittest.TestCase):
         self.assertEqual(flow.apply_report.state["state"], "disarmed")
         self.assertEqual(flow.done_message, TEXTS["done_no_update"])
 
+    def test_trimmed_card_is_a_map_card_carplay_ticked_no_warning(self):
+        card = self.drives_root / "TRIMMED_SD"
+        (card / "Bin").mkdir(parents=True)
+        (card / "Bin" / "AppNavi").write_bytes(b"map program")
+        (card / "G80MapTrimmer.json").write_text("{}", encoding="utf-8")
+        flow = self._make_flow()
+        flow.next_from_welcome(background=False)
+        summary = flow.card_summary()
+        self.assertEqual(summary["title"], TEXTS["card_title_map"])
+        self.assertEqual([n for n in summary["notes"] if "not a map card" in n], [])
+        self.assertTrue(next(o for o in flow.app_options if o.id == "carplay").selected_by_default)
+        self.assertEqual(flow.plan.warnings, [])
+        flow.start_install(background=False)
+        self.assertEqual(flow.state, "done")
+        self.assertEqual((card / "Bin" / "AppNavi").read_bytes(), b"map program")
+
     def test_installed_versions_recorded_and_updates_offered(self):
         card = make_synthetic_map_card(self.drives_root / "GENESIS_SD")
         flow = self._make_flow()

@@ -198,6 +198,15 @@ enum Recognize {
                          launcherVersion: launcher, status: status)
     }
 
+    /// The car's map program is on the card (also after G80 Map Trimmer, which leaves out the update files),
+    /// or OEM map content with an update manifest.
+    static func isMapCard(_ mount: String) -> Bool {
+        if FS.isFile(FS.join(mount, "Bin", "AppNavi")) { return true }
+        let hasXml = FS.isFile(FS.join(mount, ".lge.upgrade.xml"))
+            || FS.isFile(FS.join(mount, "g80apps", ".installer", "stash", ".lge.upgrade.xml"))
+        return hasXml && oemMarkers.contains { FS.exists(FS.join(mount, $0)) }
+    }
+
     static func inspect(_ mount: String) throws -> CardInfo {
         guard FS.isDir(mount) else {
             throw RecognizeError("mount folder does not exist: \(mount)")
@@ -205,13 +214,10 @@ enum Recognize {
         let st = try Card.state(mount)
         let parsed = Card.parseStateFile(FS.join(mount, "g80apps", ".installer", "STATE"))
         let isMagic = FS.lexists(FS.join(mount, "AppUpgrade.oem")) || FS.lexists(FS.join(mount, "g80mod", "oem_stock"))
-        let hasXml = FS.isFile(FS.join(mount, ".lge.upgrade.xml"))
-            || FS.isFile(FS.join(mount, "g80apps", ".installer", "stash", ".lge.upgrade.xml"))
-        let hasOem = oemMarkers.contains { FS.exists(FS.join(mount, $0)) }
         let kind: String
         if isMagic {
             kind = "magic"
-        } else if hasXml && hasOem {
+        } else if isMapCard(mount) {
             kind = "map_card"
         } else if FS.isDir(FS.join(mount, "g80apps")) {
             kind = "apps_card"

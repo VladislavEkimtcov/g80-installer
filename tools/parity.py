@@ -314,6 +314,35 @@ def export(out, reuse_source=None):
                    "expect": sort_app_order([tuple(x) for x in items], order)}
                   for n, items, order in order_cases]}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
+    # what a card is, from the files on it (card.recognize)
+    from g80installer.recognize import inspect as inspect_card
+
+    xml, stashed, navi = ".lge.upgrade.xml", "g80apps/.installer/stash/.lge.upgrade.xml", "Bin/AppNavi"
+    layouts = [
+        ("factory map card", [xml, "AppUpgrade", navi, "Data/map.bin", "HU/rootfs.img", "IBOX.tar"]),
+        ("map data and an update manifest, no map program", [xml, "Data/map.bin"]),
+        ("the manifest is in our stash", [stashed, "Data/map.bin"]),
+        ("trimmed by G80 Map Trimmer: no update files", [navi, "Data/map.bin", "G80MapTrimmer.json"]),
+        ("trimmed, with apps", [navi, "Data/map.bin", "G80MapTrimmer.json", "g80apps/q20/app.ini"]),
+        ("map data alone", ["Data/map.bin"]),
+        ("apps stick", ["g80apps/q20/app.ini"]),
+        ("apps stick with a manifest", [xml, "g80apps/q20/app.ini"]),
+        ("other files", ["photo.jpg"]),
+        ("magic card", ["AppUpgrade.oem", xml, navi, "Data/map.bin"]),
+    ]
+    kind_cases = []
+    for name, files in layouts:
+        with tempfile.TemporaryDirectory() as d:
+            for rel in files:
+                f = Path(d) / rel
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_bytes(b"x")
+            info = inspect_card(d)
+            kind_cases.append({"name": name, "files": files, "expect": {"kind": info.kind, "medium": info.medium}})
+    (out / "cases" / "card_kind.json").write_text(json.dumps({
+        "generated": "tools/parity.py --export from g80installer.recognize.inspect",
+        "cases": kind_cases}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
     # a signed TEST source (core 1.5.0, carplay sd-only, q20 sd+usb) and its packages
     # Reused when present: the .g80pkg zips' bytes depend on the zlib a Python was built with, and the card
     # vectors depend only on what is inside them. --fresh-source rebuilds them.
