@@ -1,0 +1,121 @@
+{
+  "generated": "tools/parity.py --export from g80installer.recognize.inspect",
+  "cases": [
+    {
+      "name": "factory map card",
+      "files": [
+        ".lge.upgrade.xml",
+        "AppUpgrade",
+        "Bin/AppNavi",
+        "Data/map.bin",
+        "HU/rootfs.img",
+        "IBOX.tar"
+      ],
+      "expect": {
+        "kind": "map_card",
+        "medium": "sd"
+      }
+    },
+    {
+      "name": "map data and an update manifest, no map program",
+      "files": [
+        ".lge.upgrade.xml",
+        "Data/map.bin"
+      ],
+      "expect": {
+        "kind": "map_card",
+        "medium": "sd"
+      }
+    },
+    {
+      "name": "the manifest is in our stash",
+      "files": [
+        "g80apps/.installer/stash/.lge.upgrade.xml",
+        "Data/map.bin"
+      ],
+      "expect": {
+        "kind": "map_card",
+        "medium": "sd"
+      }
+    },
+    {
+      "name": "trimmed by G80 Map Trimmer: no update files",
+      "files": [
+        "Bin/AppNavi",
+        "Data/map.bin",
+        "G80MapTrimmer.json"
+      ],
+      "expect": {
+        "kind": "map_card",
+        "medium": "sd"
+      }
+    },
+    {
+      "name": "trimmed, with apps",
+      "files": [
+        "Bin/AppNavi",
+        "Data/map.bin",
+        "G80MapTrimmer.json",
+        "g80apps/q20/app.ini"
+      ],
+      "expect": {
+        "kind": "map_card",
+        "medium": "sd"
+      }
+    },
+    {
+      "name": "map data alone",
+      "files": [
+        "Data/map.bin"
+      ],
+      "expect": {
+        "kind": "blank",
+        "medium": "usb"
+      }
+    },
+    {
+      "name": "apps stick",
+      "files": [
+        "g80apps/q20/app.ini"
+      ],
+      "expect": {
+        "kind": "apps_card",
+        "medium": "usb"
+      }
+    },
+    {
+      "name": "apps stick with a manifest",
+      "files": [
+        ".lge.upgrade.xml",
+        "g80apps/q20/app.ini"
+      ],
+      "expect": {
+        "kind": "apps_card",
+        "medium": "usb"
+      }
+    },
+    {
+      "name": "other files",
+      "files": [
+        "photo.jpg"
+      ],
+      "expect": {
+        "kind": "blank",
+        "medium": "usb"
+      }
+    },
+    {
+      "name": "magic card",
+      "files": [
+        "AppUpgrade.oem",
+        ".lge.upgrade.xml",
+        "Bin/AppNavi",
+        "Data/map.bin"
+      ],
+      "expect": {
+        "kind": "magic",
+        "medium": "usb"
+      }
+    }
+  ]
+}

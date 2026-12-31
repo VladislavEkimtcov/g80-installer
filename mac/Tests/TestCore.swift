@@ -50,9 +50,20 @@ func coreTests(_ t: T, _ env: TestEnv) {
     t.section("spec/cases")
     for (file, key) in [("format_bytes.json", "cases"), ("semver.json", "valid"), ("semver.json", "compare"),
                         ("update.json", "version_from_location"), ("update.json", "is_newer"),
-                        ("update_offer.json", "cases"), ("source_key.json", "cases"), ("package_owners.json", "cases")] {
+                        ("update_offer.json", "cases"), ("source_key.json", "cases"),
+                        ("package_owners.json", "cases"), ("card_kind.json", "cases")] {
         let n = (loadJSON(FS.join(env.spec, "cases", file))[key] as? [Any])?.count ?? 0
         t.ok(n > 0, "spec/cases/\(file) has \(key) cases (\(n))")
+    }
+    for (i, c) in (loadJSON(FS.join(env.spec, "cases", "card_kind.json"))["cases"] as? [[String: Any]] ?? []).enumerated() {
+        let card = env.scratch("card_kind_\(i)")
+        for rel in c["files"] as! [String] {
+            let p = FS.join(card, rel)
+            try! FileManager.default.createDirectory(atPath: (p as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try! Data("x".utf8).write(to: URL(fileURLWithPath: p))
+        }
+        let got = try! Recognize.inspect(card), want = c["expect"] as! [String: String]
+        t.eq([got.kind, got.medium], [want["kind"]!, want["medium"]!], "what this card is: \(c["name"]!)")
     }
     for c in loadJSON(FS.join(env.spec, "cases", "format_bytes.json"))["cases"] as? [[String: Any]] ?? [] {
         let n = (c["in"] as! NSNumber).int64Value

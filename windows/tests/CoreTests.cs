@@ -78,7 +78,7 @@ namespace G80Apps.Tests
                 new[] { "format_bytes.json", "cases" }, new[] { "semver.json", "valid" }, new[] { "semver.json", "compare" },
                 new[] { "update.json", "version_from_location" }, new[] { "update.json", "is_newer" },
                 new[] { "update_offer.json", "cases" }, new[] { "source_key.json", "cases" },
-                new[] { "package_owners.json", "cases" },
+                new[] { "package_owners.json", "cases" }, new[] { "card_kind.json", "cases" },
             };
             foreach (string[] fk in lists)
             {
@@ -227,6 +227,21 @@ namespace G80Apps.Tests
                 foreach (KeyValuePair<string, object> kv in want)
                     if (!got.ContainsKey(kv.Key) || got[kv.Key] != Json.IntValue(kv.Value)) agree = false;
                 t.True(agree, "which source a package comes from: " + c["name"]);
+            }
+
+            int kindNo = 0;
+            foreach (Dictionary<string, object> c in TestUtil.Cases(TestUtil.LoadJson(FS.Join(env.Spec, "cases", "card_kind.json")), "cases"))
+            {
+                string kindCard = env.Scratch("card_kind_" + (kindNo++));
+                foreach (object rel in Json.List(c, "files"))
+                {
+                    string kindFile = FS.Join(kindCard, (string)rel);
+                    System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(kindFile));
+                    System.IO.File.WriteAllText(kindFile, "x");
+                }
+                CardInfo kindGot = Recognize.Inspect(kindCard);
+                Dictionary<string, object> kindWant = (Dictionary<string, object>)c["expect"];
+                t.Eq(kindGot.Kind + " " + kindGot.Medium, (string)kindWant["kind"] + " " + (string)kindWant["medium"], "what this card is: " + c["name"]);
             }
 
             t.Section("the signed TEST source (spec/vectors/source)");

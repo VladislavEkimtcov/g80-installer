@@ -74,6 +74,17 @@ class TestRecognize(unittest.TestCase):
         self.assertEqual(info_apps.medium, "usb")
         self.assertEqual(info_apps.apps, ["durak"])
 
+        # G80 Map Trimmer leaves out every update file: still a map card, also with apps on it
+        trimmed = self.tmp / "trimmed"
+        (trimmed / "Bin").mkdir(parents=True)
+        (trimmed / "Bin" / "AppNavi").write_bytes(b"map program")
+        info_trimmed = inspect(trimmed)
+        self.assertEqual((info_trimmed.kind, info_trimmed.medium), ("map_card", "sd"))
+        self.assertIsNone(info_trimmed.card_sw_version)
+        self.assertEqual(info_trimmed.problems, [])
+        (trimmed / "g80apps" / "durak").mkdir(parents=True)
+        self.assertEqual(inspect(trimmed).kind, "map_card")
+
         blank = self.tmp / "blank"
         blank.mkdir()
         info_blank = inspect(blank)

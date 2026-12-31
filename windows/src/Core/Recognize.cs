@@ -223,19 +223,26 @@ namespace G80Apps
             return r;
         }
 
+        /// <summary>The car's map program is on the card (also after G80 Map Trimmer, which leaves out the update
+        /// files), or OEM map content with an update manifest.</summary>
+        public static bool IsMapCard(string mount)
+        {
+            if (FS.IsFile(FS.Join(mount, "Bin", "AppNavi"))) return true;
+            if (!FS.IsFile(FS.Join(mount, ".lge.upgrade.xml")) &&
+                !FS.IsFile(FS.Join(mount, "g80apps", ".installer", "stash", ".lge.upgrade.xml"))) return false;
+            foreach (string m in OemMarkers) if (FS.Exists(FS.Join(mount, m))) return true;
+            return false;
+        }
+
         public static CardInfo Inspect(string mount)
         {
             if (!FS.IsDir(mount)) throw new RecognizeException("mount folder does not exist: " + mount);
             CardState st = Card.State(mount);
             ParsedStateFile parsed = Card.ParseStateFile(FS.Join(mount, "g80apps", ".installer", "STATE"));
             bool isMagic = FS.Lexists(FS.Join(mount, "AppUpgrade.oem")) || FS.Lexists(FS.Join(mount, "g80mod", "oem_stock"));
-            bool hasXml = FS.IsFile(FS.Join(mount, ".lge.upgrade.xml")) ||
-                          FS.IsFile(FS.Join(mount, "g80apps", ".installer", "stash", ".lge.upgrade.xml"));
-            bool hasOem = false;
-            foreach (string m in OemMarkers) if (FS.Exists(FS.Join(mount, m))) hasOem = true;
             CardInfo info = new CardInfo();
             if (isMagic) info.Kind = "magic";
-            else if (hasXml && hasOem) info.Kind = "map_card";
+            else if (IsMapCard(mount)) info.Kind = "map_card";
             else if (FS.IsDir(FS.Join(mount, "g80apps"))) info.Kind = "apps_card";
             else info.Kind = "blank";
             info.Mount = mount;
